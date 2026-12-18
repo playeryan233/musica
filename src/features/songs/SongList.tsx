@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { SongMetadata } from './types';
 
 interface SongListProps {
@@ -7,6 +8,11 @@ interface SongListProps {
 }
 
 export function SongList({ songs, activeId, onSelect }: SongListProps) {
+  const active = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    active.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeId, songs]);
+
   if (songs.length === 0) {
     return <p className="song-list-empty">没有符合条件的歌曲</p>;
   }
@@ -15,6 +21,7 @@ export function SongList({ songs, activeId, onSelect }: SongListProps) {
       {songs.map((song) => (
         <li key={song.id}>
           <button
+            ref={song.id === activeId ? active : undefined}
             type="button"
             role="option"
             aria-selected={song.id === activeId}

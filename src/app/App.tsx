@@ -1,68 +1,56 @@
-import { lazy, Suspense } from 'react';
-import { createBrowserRouter, Link, RouterProvider } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { createBrowserRouter, Link, Outlet, RouterProvider, useLocation } from 'react-router-dom';
 import { HomePage } from '../pages/HomePage';
-import { MetronomePage } from '../pages/MetronomePage';
 import { ClickNotes } from '../shared/ClickNotes';
+import { SiteHeader } from '../shared/SiteHeader';
+import { destinationFor, destinations } from './destinations';
 
-const SongsPage = lazy(() => import('../pages/SongsPage').then((m) => ({ default: m.SongsPage })));
+const MetronomePage = lazy(() => import('../pages/MetronomePage').then(m => ({ default: m.MetronomePage })));
+const SongsPage = lazy(() => import('../pages/SongsPage').then(m => ({ default: m.SongsPage })));
 
 function NotFound() {
   return (
-    <main className="page page-centered">
-      <p className="muted">页面不存在</p>
-      <Link className="btn" to="/">
-        返回首页
-      </Link>
+    <main className="page page-centered orbit-dark">
+      <h1>页面不存在</h1>
+      <Link className="btn" to="/">返回地球</Link>
     </main>
   );
 }
 
-function SongsPageFallback() {
+function Layout() {
+  const { pathname } = useLocation();
+  const city = destinationFor(pathname);
+  const music = city?.id === 'vienna';
+  useEffect(() => {
+    document.title = city ? city.title + ' · Orbit' : 'Orbit · 个人空间';
+    window.scrollTo(0, 0);
+  }, [pathname, city]);
+
   return (
-    <main className="page page-centered">
-      <p className="muted">正在加载乐谱引擎…</p>
-    </main>
+    <>
+      {city && !music && <SiteHeader />}
+      <Suspense fallback={<main className="page page-centered orbit-dark" role="status">正在加载…</main>}>
+        <Outlet />
+      </Suspense>
+      {music && <ClickNotes />}
+    </>
   );
 }
-
-/**
- * Mirror Vite's `base` into the router so sub-path deployments
- * (`DEPLOY_BASE=/musica/`) keep links and direct loads working.
- * `BASE_URL` always ends with a slash; React Router expects none, and `''`
- * (root deployment) must become `undefined`.
- */
-const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, '') || undefined;
 
 const router = createBrowserRouter(
-  [
-    { path: '/', element: <HomePage /> },
-    {
-      path: '/songs',
-      element: (
-        <Suspense fallback={<SongsPageFallback />}>
-          <SongsPage />
-        </Suspense>
-      ),
-    },
-    {
-      path: '/songs/:songId',
-      element: (
-        <Suspense fallback={<SongsPageFallback />}>
-          <SongsPage />
-        </Suspense>
-      ),
-    },
-    { path: '/metronome', element: <MetronomePage /> },
-    { path: '*', element: <NotFound /> },
-  ],
-  { basename: routerBasename },
+  [{
+    element: <Layout />,
+    children: [
+      { path: '/', element: <HomePage /> },
+      ...destinations.map(({ path, page: Page }) => ({ path, element: <Page /> })),
+      { path: '/songs/:songId?', element: <SongsPage /> },
+      { path: '/metronome', element: <MetronomePage /> },
+      { path: '*', element: <NotFound /> },
+    ],
+  }],
+  { basename: import.meta.env.BASE_URL.replace(/\/+$/, '') || undefined },
 );
 
 export function App() {
-  return (
-    <>
-      <RouterProvider router={router} />
-      <ClickNotes />
-    </>
-  );
+  return <RouterProvider router={router} />;
 }

@@ -21,7 +21,7 @@ const MIN_PHRASE_WIDTH = 3400;
 /** Extra phrase width beyond the window, so no gap can appear. */
 const PHRASE_MARGIN = 800;
 /** Invisible hit line, as a fraction of the container width (with a minimum). */
-const HIT_LINE_RATIO = 0.16;
+const HIT_LINE_RATIO = 0.44;
 const HIT_LINE_MIN = 140;
 /** A note this far left of the hit line is only coloured, no burst. */
 const BURST_WINDOW = 80;
@@ -258,10 +258,9 @@ function layoutGroup(group: PhraseGroup, geo: Geometry): NoteRender[] {
   });
 }
 
-/** Bright, high-saturation colour: low notes are cool, high notes warm. */
+/** Each pitch moves a little farther along the studio's cyan-to-violet scale. */
 function colorForPitch(pitch: number): string {
-  const hue = 240 - (pitch + 4) * 28; // -4 → 240 (blue) … +4 → 16 (orange-red)
-  return `hsl(${hue} 95% 50%)`;
+  return `hsl(${175 + (pitch + 4) * 10} 100% 75%)`;
 }
 
 interface StaffNoteProps {

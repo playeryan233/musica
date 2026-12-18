@@ -8,8 +8,8 @@ const CLICK_NOTES = [
   MUSIC_GLYPHS.metNoteSixteenthUp,
 ] as const;
 
-/** Colours are picked from the app's warm accent palette. */
-const CLICK_COLORS = ['#b45309', '#9a3412', '#d97706', '#7c2d12', '#c2410c'];
+/** Colours are picked from the music studio's palette. */
+const CLICK_COLORS = ['#3d96e4', '#5bc9ff', '#5376eb', '#815ce0', '#47babb'];
 
 /** Keep the layer light when someone clicks rapidly. */
 const MAX_ACTIVE_NOTES = 14;

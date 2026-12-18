@@ -1,7 +1,7 @@
 {
   "name": "musica",
   "version": "0.1.0",
-  "description": "个人练琴网站：五线谱 / 六线谱展示、按 BPM 自动跟谱、有声节拍器。",
+  "description": "Orbit 个人空间，提供三维地球导航、Musica 音乐练习室和德州扑克胜率计算器。",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -14,6 +14,8 @@
     "url": "https://github.com/playeryan233/musica/issues"
   },
   "keywords": [
+    "globe",
+    "poker",
     "music",
     "guitar",
     "musicxml",
@@ -38,6 +40,8 @@
   },
   "dependencies": {
     "@coderline/alphatab": "^1.9.0",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5"

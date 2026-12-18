@@ -1,22 +1,60 @@
-# Musica
+# Orbit · 个人空间
 
-个人练琴网站：五线谱 / 六线谱展示、按 BPM 自动跟谱、有声节拍器。
+Orbit 用一颗可拖动的三维地球组织个人工具。项目沿用原 Musica 仓库和曲谱链接，使用 React、TypeScript 与 Vite。浏览器完成渲染、节拍调度和牌局计算，运行时只需静态文件。
 
-纯静态前端，构建后放到任意静态服务器即可，运行期不需要 Node、数据库或后端服务。
+![Orbit 首页](docs/assets/atlas.jpg)
 
-![歌曲页](docs/assets/songs.jpg)
+| 入口 | 路径 | 功能 |
+| --- | --- | --- |
+| 地球 | `/` | 查看本地时间、各城市时钟和日照，点击标记或目的地进入工具 |
+| 维也纳 | `/music` | 按谱种筛选曲目，继续上次练习，打开节拍器 |
+| 维也纳 · 乐谱 | `/songs`、`/songs/:songId` | 搜索、缩放、按 BPM 高亮和自动滚动，进入专注模式后可按 Esc 退出 |
+| 维也纳 · 节拍器 | `/metronome` | 拍号、细分、循环、重音、静音拍与五种音色 |
+| 拉斯维加斯 | `/poker` | 德州扑克独赢、平局、落败概率和底池权益 |
 
-## 功能
+## 本地开发
 
-- **曲库与跟谱练习**：搜索、五线谱 / 六线谱 / 双谱切换、缩放、按 BPM 自动高亮并滚动到当前小节、内置节拍器，练习设置保存在本地。
-- **独立节拍器**：BPM、拍号、循环小节、每拍细分（四分 / 八分 / 三连音 / 十六分），点击节拍切换普通 / 重音 / 跳过，5 种音色，配置本地保存。
-- **可深链**：`/songs/practice-001` 这类地址可直接打开，刷新不丢页面。
+需要 Node.js 22.12 或更高版本。开发服务器默认使用 5173 端口。
 
-![节拍器](docs/assets/metronome.jpg)
+```bash
+npm ci
+npm run dev
+```
+
+`npm run check` 运行类型检查、生产构建、单元测试与曲谱校验。端到端测试使用生产构建，首次运行前可执行 `npx playwright install chromium`，然后执行 `npm run test:e2e`。
+
+## 地球与城市
+
+鼠标和触屏可以直接拖动地球。使用滚轮或加减按钮缩放，也可聚焦地球后用方向键旋转、Home 键复位。地球背面的城市仍可通过目的地列表访问。
+
+[球面投影](src/features/globe/geometry.ts) 根据 UTC 和季节估算太阳直射点，每分钟更新一次。WebGL 2 渲染带大气边缘的球体，若浏览器不支持 WebGL 2 则由 Canvas 计算球面采样。各地时钟通过浏览器的时区数据库处理夏令时。
+
+要加入新工具，在 `src/pages/` 实现页面，然后在 [destinations.ts](src/app/destinations.ts) 添加一条记录，填写唯一 ID、名称、经纬度、IANA 时区、配色、图标、路由及懒加载组件。城市列表、地球标记、切换菜单和主路由都会读取这份配置。可选的城市轮廓插图在 [Skyline.tsx](src/features/globe/Skyline.tsx) 中。
+
+地形、灯光和云层都是静态贴图，随站点本地加载。地表和夜灯取自 NASA Earth Observatory 的 [Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/) 与 [Black Marble](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/)。云层与银河来自 [Solar System Scope](https://www.solarsystemscope.com/textures/)，使用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，在浏览器中实时着色。
+
+## 维也纳 · Musica
+
+[曲库清单](public/songs/index.json) 决定每首曲目的谱种和默认速度。alphaTab 负责渲染，跟谱和节拍声共享同一条时间轴。最近的曲目、速度、缩放及节拍器设置保存在当前浏览器的 localStorage 中。原有的 [练琴技术方案](docs/technical-design.md) 描述音乐模块的初版设计。
+
+![音乐室](docs/assets/music.jpg)
+
+[查看乐谱练习截图](docs/assets/songs.jpg) · [查看节拍器截图](docs/assets/metronome.jpg)
+
+## 拉斯维加斯 · 德州扑克
+
+选择 2 张手牌、0 到 5 张已知公共牌和 2 到 10 位玩家（含自己）。[计算器](src/features/poker/calculate.ts) 假设所有玩家都到摊牌，未知手牌和剩余公共牌从余牌中均匀、不放回地抽取。
+
+- 可行分配不超过 110 万种时逐一枚举，覆盖单挑翻牌、转牌、河牌以及三人河牌。
+- 更大的牌局模拟 20 万次，重复计算会有轻微波动。二项比例在这个样本量下的标准误差最大约为 0.112 个百分点。
+- 胜率只计算独赢。平局率表示与其他赢家平分底池的概率。底池权益按每局实际赢家人数计算份额，再取平均值。
+- Web Worker 在本机执行计算。取消、改牌或更改人数会终止旧任务。结果未纳入对手范围、弃牌、边池或抽水。
+
+![德州扑克胜率计算器](docs/assets/poker.jpg)
 
 ## 部署
 
-`npm run build` 产出 `dist/`（约 7 MB），把它交给任意静态服务器即可。
+`npm run build` 产出 `dist/`（约 11 MB），把它交给任意静态服务器即可。
 
 > 必须在构建环境里执行 `npm ci && npm run build`：`public/font`、`public/soundfont` 不入库，由构建过程自动生成。
 
@@ -92,15 +130,6 @@ DEPLOY_BASE=/musica/ npm run build
 4. 不存在的 `/assets/nope.js` 返回 404 而不是 `index.html`；
 5. 站点使用 HTTPS（浏览器限制音频的部分能力）。
 
-## 本地开发
-
-```bash
-npm ci
-npm run dev     # http://localhost:5173
-```
-
-其他脚本见 `package.json`：`build`、`preview`、`test`、`test:e2e`、`verify:scores`。
-
 ## 许可
 
-[MIT](LICENSE)
+代码遵循 [MIT](LICENSE)。第三方素材遵循各自许可。

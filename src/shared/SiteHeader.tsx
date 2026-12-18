@@ -1,89 +1,75 @@
-import { useEffect, useRef } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { ChevronDown, Earth, MapPin } from 'lucide-react';
+import { destinationFor, destinations } from '../app/destinations';
 import { BrandLogo } from './BrandLogo';
+import { clockTime, useNow } from './time';
 
-/** How far (px) the pointer can be from an item's centre and still enlarge it. */
-const MAGNIFY_RADIUS = 96;
-/** Extra scale at the very centre of an item. */
-const MAGNIFY_AMOUNT = 0.32;
+function CityClock({ name, zone }: { name: string; zone: string }) {
+  const now = useNow();
+  return (
+    <span className="site-clock">
+      <MapPin size={15} /> {name}
+      <time dateTime={now.toISOString()}>{clockTime(now, zone, true)}</time>
+    </span>
+  );
+}
 
-const LINKS = [
-  { to: '/', label: '首页', end: true },
-  { to: '/songs', label: '歌曲', end: false },
-  { to: '/metronome', label: '节拍器', end: false },
-] as const;
-
-/**
- * The single top bar for every page: brand on the left, navigation centred.
- * The item nearest the pointer grows smoothly (a dock-style magnification), so
- * the hovered option reacts wherever the pointer sits inside the bar. Scaling
- * is a pure transform: it never shifts the layout or the centred geometry.
- */
 export function SiteHeader() {
-  const navRef = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  const city = destinationFor(pathname);
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const nav = navRef.current;
-    if (!nav) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-
-    const links = Array.from(nav.querySelectorAll<HTMLElement>('a'));
-    let pointerX: number | null = null;
-    let frame = 0;
-
-    const apply = () => {
-      frame = 0;
-      for (const link of links) {
-        if (pointerX === null) {
-          link.style.transform = '';
-          continue;
-        }
-        const rect = link.getBoundingClientRect();
-        const distance = Math.abs(pointerX - (rect.left + rect.width / 2));
-        const proximity = Math.max(0, 1 - distance / MAGNIFY_RADIUS);
-        const scale = 1 + MAGNIFY_AMOUNT * proximity * proximity;
-        link.style.transform = `scale(${scale.toFixed(3)})`;
+    if (!open) return;
+    const dismiss = (e: Event) => {
+      if (!menu.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        menu.current?.querySelector('button')?.focus();
       }
     };
-
-    const schedule = (x: number | null) => {
-      pointerX = x;
-      if (frame === 0) frame = requestAnimationFrame(apply);
-    };
-
-    const onPointerMove = (event: PointerEvent) => {
-      // Touch has no hover; only a real mouse drives the magnification.
-      if (event.pointerType !== 'mouse') return;
-      schedule(event.clientX);
-    };
-    const onPointerLeave = () => schedule(null);
-
-    nav.addEventListener('pointermove', onPointerMove);
-    nav.addEventListener('pointerleave', onPointerLeave);
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', key);
     return () => {
-      nav.removeEventListener('pointermove', onPointerMove);
-      nav.removeEventListener('pointerleave', onPointerLeave);
-      if (frame !== 0) cancelAnimationFrame(frame);
-      for (const link of links) link.style.transform = '';
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', key);
     };
-  }, []);
+  }, [open]);
 
+  if (!city) return null;
   return (
     <header className="site-header">
-      <Link className="site-brand" to="/">
-        <BrandLogo className="site-brand-mark" />
-        <span className="site-brand-name">Musica</span>
-        <span className="site-brand-note" aria-hidden="true">
-          🎵
-        </span>
-      </Link>
-      <nav className="site-nav" aria-label="主导航" ref={navRef}>
-        {LINKS.map((link) => (
-          <NavLink key={link.to} to={link.to} end={link.end}>
-            {link.label}
-          </NavLink>
-        ))}
-      </nav>
+      <BrandLogo />
+      <div className="site-switch" ref={menu}>
+        <button type="button" aria-label="切换城市" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <city.icon size={17} color={city.accent} /> {city.name} <ChevronDown size={15} />
+        </button>
+        {open && (
+          <div className="site-menu" onClick={() => setOpen(false)}>
+            <Link to="/"><Earth size={17} />返回地球</Link>
+            {destinations.map(place => (
+              <Link key={place.id} to={place.path}>
+                <place.icon size={17} color={place.accent} />
+                {place.name} · {place.title}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+      {city.id === 'vienna' && (
+        <nav className="site-nav" aria-label="音乐导航">
+          <NavLink to="/music">音乐室</NavLink>
+          <NavLink to="/songs">歌曲</NavLink>
+          <NavLink to="/metronome">节拍器</NavLink>
+        </nav>
+      )}
+      <CityClock name={city.english} zone={city.zone} />
     </header>
   );
 }

@@ -1,3 +1,4 @@
+import './music.css';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { TIMBRE_IDS, TIMBRE_LABELS } from '../features/audio/timbres';
 import { PatternEditor } from '../features/metronome/PatternEditor';
@@ -167,10 +168,55 @@ export function MetronomePage() {
       <SiteHeader />
 
       <div className="metronome-content">
-        <section className="metronome-intro">
-          <span className="metro-eyebrow">Metronome · 练习工具</span>
-          <h1>独立节拍器</h1>
-        </section>
+        <div className="metro-heading">
+          <section className="metronome-intro">
+            <span className="metro-eyebrow">Metronome</span>
+            <h1>独立节拍器</h1>
+          </section>
+          <div className="metronome-transport" role="group" aria-label="节拍器控制">
+            <button
+              type="button"
+              className={`transport-play${playing ? ' is-playing' : ''}`}
+              onClick={toggle}
+            >
+              <PlayIcon playing={playing} />
+              <span>{playing ? '停止' : '开始'}</span>
+            </button>
+            <div className="transport-status">
+              <strong>
+                <span className={`status-dot${playing ? ' is-live' : ''}`} aria-hidden="true" />
+                {statusText}
+              </strong>
+              <span className="muted">{summary}</span>
+              {pending && pendingAtStep !== null && (
+                <span className="pending-chip">
+                  谱面改动将在画面外生效 · 约{' '}
+                  {Math.max(
+                    1,
+                    Math.round(
+                      (Math.max(0, pendingAtStep - (playhead?.step ?? 0)) * 60) /
+                        settings.bpm /
+                        Math.max(1, pattern.subdivision),
+                    ),
+                  )}{' '}
+                  秒
+                </span>
+              )}
+            </div>
+            <label className="volume-control">
+              <span>音量</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={settings.volume}
+                aria-label="节拍器音量"
+                onChange={(e) => setVolume(Number(e.target.value))}
+              />
+            </label>
+          </div>
+        </div>
 
         <StaffStage
           pattern={appliedPattern}
@@ -315,50 +361,6 @@ export function MetronomePage() {
           </div>
         </details>
       </div>
-
-      <footer className="metronome-transport">
-        <button
-          type="button"
-          className={`transport-play${playing ? ' is-playing' : ''}`}
-          onClick={toggle}
-        >
-          <PlayIcon playing={playing} />
-          <span>{playing ? '停止' : '开始'}</span>
-        </button>
-        <div className="transport-status">
-          <strong>
-            <span className={`status-dot${playing ? ' is-live' : ''}`} aria-hidden="true" />
-            {statusText}
-          </strong>
-          <span className="muted">{summary}</span>
-          {pending && pendingAtStep !== null && (
-            <span className="pending-chip">
-              谱面改动将在画面外生效 · 约{' '}
-              {Math.max(
-                1,
-                Math.round(
-                  (Math.max(0, pendingAtStep - (playhead?.step ?? 0)) * 60) /
-                    settings.bpm /
-                    Math.max(1, pattern.subdivision),
-                ),
-              )}{' '}
-              秒
-            </span>
-          )}
-        </div>
-        <label className="volume-control">
-          <span>音量</span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={settings.volume}
-            aria-label="节拍器音量"
-            onChange={(e) => setVolume(Number(e.target.value))}
-          />
-        </label>
-      </footer>
     </main>
   );
 }

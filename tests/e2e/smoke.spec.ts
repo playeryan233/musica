@@ -17,7 +17,9 @@ function trackProblems(page: Page): string[] {
 }
 
 const routes = [
-  { path: '/', text: '跟随乐谱练琴，跟着节拍前进' },
+  { path: '/', text: '实时昼夜' },
+  { path: '/music', text: '练习曲库' },
+  { path: '/poker', text: '德州扑克胜率计算器' },
   { path: '/songs', text: '搜索歌曲' },
   { path: '/metronome', text: '独立节拍器' },
   { path: '/nope', text: '页面不存在' },
@@ -79,9 +81,9 @@ test('空格键只在没有聚焦控件时切换播放', async ({ page }) => {
   await expect(page.getByRole('button', { name: '暂停' })).toBeVisible();
 });
 
-test('每个页面使用同一个顶栏并高亮当前页', async ({ page }) => {
+test('音乐页面使用同一个顶栏并高亮当前页', async ({ page }) => {
   const pages = [
-    { path: '/', active: '首页' },
+    { path: '/music', active: '音乐室' },
     { path: '/songs', active: '歌曲' },
     { path: '/songs/practice-001', active: '歌曲' },
     { path: '/metronome', active: '节拍器' },
@@ -92,15 +94,16 @@ test('每个页面使用同一个顶栏并高亮当前页', async ({ page }) => 
     const header = page.locator('header.site-header');
     await expect(header).toBeVisible();
     await expect(header.locator('.site-brand')).toHaveAttribute('href', '/');
-    await expect(header.locator('nav a')).toHaveText(['首页', '歌曲', '节拍器']);
+    await expect(header.locator('nav a')).toHaveText(['音乐室', '歌曲', '节拍器']);
     // Exactly one link carries the current-page marker, whatever the route.
     await expect(header.locator('[aria-current="page"]')).toHaveText(active);
   }
 });
 
-test('导航栏居中且悬停会放大对应选项', async ({ page }) => {
-  await page.goto('/');
+test('音乐导航居中并可从顶栏切换城市', async ({ page }) => {
+  await page.goto('/music');
 
+  await expect(page.locator('.site-nav')).toBeVisible();
   const offset = await page.evaluate(() => {
     const header = document.querySelector('header.site-header');
     const nav = header?.querySelector('nav');
@@ -111,23 +114,34 @@ test('导航栏居中且悬停会放大对应选项', async ({ page }) => {
   });
   expect(offset).toBeLessThan(2);
 
-  // The brand carries the logo mark and the note emoji.
-  await expect(page.locator('.site-brand svg')).toBeVisible();
-  await expect(page.locator('.site-brand')).toContainText('🎵');
+  await page.getByRole('button', { name: '切换城市' }).click();
+  await page.getByRole('link', { name: /拉斯维加斯/ }).click();
+  await expect(page).toHaveURL(/\/poker$/);
+  await expect(page.locator('.click-notes')).toHaveCount(0);
+  await page.locator('.site-brand').click();
+  await expect(page.locator('.atlas')).toBeVisible();
+});
 
-  const link = page.getByRole('link', { name: '歌曲', exact: true });
-  await link.hover();
-  await expect
-    .poll(async () => {
-      const transform = await link.evaluate((el) => getComputedStyle(el).transform);
-      if (transform === 'none') return 1;
-      return Number(/matrix\(([^,]+)/.exec(transform)?.[1] ?? 1);
-    })
-    .toBeGreaterThan(1.1);
+test('音乐室按谱种筛选，专注练习不中断进度，并能回到最近的乐谱', async ({ page }) => {
+  await page.goto('/music');
+  await expect(page.locator('.music-piece')).toHaveCount(4);
+  await page.getByRole('button', { name: '六线谱' }).click();
+  await expect(page.locator('.music-piece')).toHaveCount(1);
+  await page.locator('.music-piece').click();
+  await expect(page).toHaveURL(/practice-002$/);
+  await page.getByRole('button', { name: '开始练习' }).click();
+  await page.getByRole('button', { name: '专注练习' }).click();
+  await expect(page.locator('.songs-sidebar')).toBeHidden();
+  await expect.poll(() => page.locator('.score-progress').evaluate((el: HTMLProgressElement) => el.value)).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.songs-sidebar')).toBeVisible();
+  await page.getByRole('button', { name: '暂停' }).click();
+  await page.getByRole('link', { name: '音乐室' }).click();
+  await expect(page.getByRole('link', { name: '继续练习' })).toHaveAttribute('href', '/songs/practice-002');
 });
 
 test('点击页面会飘出随机音符并淡出', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/music');
   // Wait until the click layer is mounted (its effect attaches the listener).
   await expect(page.locator('.click-note-preload')).toBeAttached();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -140,8 +154,8 @@ test('点击页面会飘出随机音符并淡出', async ({ page }) => {
   await expect(note).toHaveCount(0, { timeout: 3000 });
 });
 
-test('首页有持续滚动的随机乐谱', async ({ page }) => {
-  await page.goto('/');
+test('音乐室有持续滚动的随机乐谱', async ({ page }) => {
+  await page.goto('/music');
 
   const staff = page.locator('.home-staff');
   await expect(staff).toBeVisible();
@@ -165,7 +179,7 @@ test('首页有持续滚动的随机乐谱', async ({ page }) => {
         .evaluate((el) => (el.parentElement ? getComputedStyle(el.parentElement).color : ''))
         .catch(() => ''),
     )
-    .not.toBe('rgb(51, 38, 28)');
+    .not.toBe('rgb(224, 239, 255)');
 });
 
 test('D 大调卡农出现在曲库且可以直接打开', async ({ page }) => {

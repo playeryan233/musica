@@ -76,7 +76,7 @@ export function PatternEditor({
             <div
               className="pattern-beats"
               style={{
-                gridTemplateColumns: `repeat(${pattern.beatsPerBar}, minmax(0, 96px))`,
+                gridTemplateColumns: `repeat(${pattern.beatsPerBar}, minmax(48px, 96px))`,
               }}
             >
               {Array.from({ length: pattern.beatsPerBar }, (_, beatIndex) => {

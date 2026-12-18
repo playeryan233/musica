@@ -1,0 +1,90 @@
+.orbit-dark { color: #e6efff; background: #070b14; }
+.orbit-dark .btn { color: #17325a; }
+
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #fff;
+  font: 710 26px/1 'Manrope Variable', sans-serif;
+  letter-spacing: -.045em;
+}
+.site-brand img { width: 1.58em; height: 1.58em; }
+
+.site-header {
+  z-index: 10;
+  position: relative;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  padding: 0 clamp(20px, 4.4vw, 80px);
+  color: #dae2f0;
+  background: #070b14;
+  border-bottom: 1px solid #ffffff14;
+  font-size: 14px;
+}
+.site-header .site-brand { font-size: 23px; }
+.site-switch { position: relative; border-left: 1px solid #ffffff2e; margin-left: 23px; padding-left: 13px; }
+.site-switch button, .site-menu a, .site-clock {
+  border: 0;
+  background: transparent;
+  font-size: inherit;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.site-switch button { padding: 5px 10px; border-radius: 7px; }
+.site-switch button:hover, .site-menu a:hover { background: #ffffff12; }
+.site-menu {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 0;
+  width: max-content;
+  background: #101928;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid #ffffff20;
+  box-shadow: 0 16px 48px #03071166;
+}
+.site-menu a { padding: 12px; border-radius: 9px; }
+.site-nav {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  gap: 30px;
+  height: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 15px;
+}
+.site-nav a {
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  color: #9eacbf;
+  transition: color .18s ease;
+}
+.site-nav a:hover { color: white; }
+.site-nav a[aria-current] { box-shadow: inset 0 -2px #7dd3fc; color: #a0e0ff; font-weight: 600; }
+.site-clock {
+  margin-left: auto;
+  color: #9caec6;
+  font: 500 14px 'Manrope Variable', sans-serif;
+}
+.site-clock time { color: #edf6ff; font-variant-numeric: tabular-nums; }
+@media (max-width: 850px) {
+  .site-nav { position: static; transform: none; margin-left: auto; gap: 18px; }
+  .site-nav + .site-clock { display: none; }
+}
+@media (max-width: 640px) {
+  .site-header { height: 60px; padding: 0 14px; }
+  .site-header .site-brand { gap: 4px; font-size: 19px; }
+  .site-nav { gap: 12px; font-size: 14px; }
+  .site-nav a { padding: 0; }
+  .site-switch { margin-left: 10px; padding-left: 5px; border: 0; }
+  .site-switch button { font-size: 0; padding: 7px 6px; gap: 2px; }
+  .site-switch button svg:first-child { display: none; }
+  .site-menu { left: -88px; font-size: 13px; }
+  .site-clock { font-size: 13px; }
+}

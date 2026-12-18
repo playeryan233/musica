@@ -1,76 +1,102 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { ScrollingStaff } from '../features/home/ScrollingStaff';
-import { preferenceRepository } from '../features/preferences/preferenceRepository';
-import { SongRepository } from '../features/songs/songRepository';
-import type { SongManifest } from '../features/songs/types';
-import { SiteHeader } from '../shared/SiteHeader';
+import { ArrowUpRight, Clock3, Info, Maximize, Minimize, Moon, Mouse, Sun, X } from 'lucide-react';
+import { destinations } from '../app/destinations';
+import { Globe } from '../features/globe/Globe';
+import { Skyline } from '../features/globe/Skyline';
+import { project, subsolarPoint } from '../features/globe/geometry';
+import { BrandLogo } from '../shared/BrandLogo';
+import { clockTime, useNow } from '../shared/time';
+import './atlas.css';
 
-export function HomePage() {
-  const [lastSong, setLastSong] = useState<SongManifest['songs'][number] | null>(null);
+const dateLabel = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long' });
+const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' });
 
+function localOffset(date: Date) {
+  const offset = -date.getTimezoneOffset();
+  const minutes = Math.abs(offset) % 60;
+  return 'UTC' + (offset < 0 ? '−' : '+') + Math.floor(Math.abs(offset) / 60)
+    + (minutes ? ':' + String(minutes).padStart(2, '0') : '');
+}
+
+function AtlasHeader() {
+  const [full, setFull] = useState(!!document.fullscreenElement);
+  const info = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const prefs = preferenceRepository.load();
-    const lastId = prefs.lastSongId;
-    if (!lastId) return;
-    let cancelled = false;
-    SongRepository.fetchManifest()
-      .then((m) => {
-        if (cancelled) return;
-        setLastSong(SongRepository.findById(m, lastId));
-      })
-      .catch(() => {
-        /* ignore; the CTA just falls back to "选择歌曲" */
-      });
-    return () => {
-      cancelled = true;
-    };
+    const changed = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', changed);
+    return () => document.removeEventListener('fullscreenchange', changed);
   }, []);
 
   return (
-    <main className="page home">
-      <SiteHeader />
-
-      <div className="home-content">
-        <section className="hero">
-          <p className="hero-eyebrow">个人练琴台</p>
-          <h1>跟随乐谱练琴，跟着节拍前进</h1>
-          <p className="hero-lead">
-            展示五线谱与六线谱，按你的速度自动高亮并滚动，配合有声节拍器，把注意力留给手和耳。
-          </p>
-          <div className="hero-actions">
-            <Link className="btn btn-primary btn-lg" to="/songs">
-              开始练习
-            </Link>
-            {lastSong ? (
-              <Link className="btn btn-lg" to={`/songs/${lastSong.id}`}>
-                继续练习 · {lastSong.title}
-              </Link>
-            ) : (
-              <Link className="btn btn-lg" to="/songs">
-                选择歌曲
-              </Link>
-            )}
-          </div>
-        </section>
-
-        <ScrollingStaff />
-
-        <section className="features">
-          <div className="feature">
-            <h2>五线谱 · 六线谱</h2>
-            <p>在五线谱、六线谱或双谱之间切换，自适应换行，桌面与手机均可阅读。</p>
-          </div>
-          <div className="feature">
-            <h2>BPM 自动跟谱</h2>
-            <p>高亮、滚动与节拍器共享同一条时间轴，速度变化时进度不跳变。</p>
-          </div>
-          <div className="feature">
-            <h2>有声节拍器</h2>
-            <p>强弱拍分明的合成节拍声，音量可调，练习中随时开关。</p>
-          </div>
-        </section>
+    <header className="atlas-header">
+      <BrandLogo />
+      <div className="atlas-actions">
+        <span className="atlas-live"><i />实时昼夜</span>
+        <button title="关于地球" aria-label="关于地球" onClick={() => info.current?.showModal()}><Info /></button>
+        {document.fullscreenEnabled && (
+          <button title={full ? '退出全屏' : '全屏'} aria-label={full ? '退出全屏' : '全屏'}
+            onClick={() => (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => setFull(!!document.fullscreenElement))}>
+            {full ? <Minimize /> : <Maximize />}
+          </button>
+        )}
       </div>
+      <dialog className="atlas-about" aria-labelledby="about-title" ref={info}
+        onClick={event => { if (event.target === event.currentTarget) info.current?.close(); }}>
+        <article>
+          <button aria-label="关闭" onClick={() => info.current?.close()}><X /></button>
+          <h2 id="about-title">关于 Orbit</h2>
+          <p>每座城市都是一个工具入口。点击城市开始使用，拖动地球探索其他地区，或用方向键旋转、Home 键复位。</p>
+          <p>地球根据当前日期和时间估算日照，每分钟更新。城市时钟会随当地夏令时调整。地形、灯光和云层使用静态贴图。</p>
+          <h3>图像来源</h3>
+          <p>NASA Earth Observatory 的 <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/">Blue Marble</a> 与 <a href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/">Black Marble</a>。云层和银河来自 <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a>，经实时着色，遵循 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。</p>
+        </article>
+      </dialog>
+    </header>
+  );
+}
+
+export function HomePage() {
+  const now = useNow();
+  const minute = Math.floor(now.getTime() / 60000);
+  const sun = useMemo(() => subsolarPoint(new Date(minute * 60000)), [minute]);
+  const [active, setActive] = useState('');
+  const clock = clockTime(now, undefined, true);
+  return (
+    <main className="atlas">
+      <AtlasHeader />
+      <h1 className="sr-only">Orbit 个人空间</h1>
+      <div className="atlas-content">
+        <div className="atlas-time">
+          <div className="local-label"><Clock3 size={15} />本地时间 <span>{localOffset(now)}</span></div>
+          <time dateTime={now.toISOString()}>{clock.slice(0,5)}<small>{clock.slice(5)}</small></time>
+          <div className="local-date">{dateLabel.format(now)}<span>{weekday.format(now)}</span></div>
+        </div>
+        <nav className="atlas-destinations" aria-label="城市与工具">
+          <h2>目的地</h2>
+          {destinations.map(city => {
+            const Daylight = project(sun, city).z > 0 ? Sun : Moon;
+            return (
+              <Link key={city.id} to={city.path}
+                className={'city-link' + (active === city.id ? ' active' : '')}
+                style={{ '--tint': city.accent } as CSSProperties}
+                onMouseEnter={() => setActive(city.id)} onMouseLeave={() => setActive('')}
+                onFocus={() => setActive(city.id)} onBlur={() => setActive('')}>
+                <Skyline id={city.id} />
+                <div className="city-name">
+                  <span className="city-icon"><city.icon size={20} fill="currentColor" /></span>
+                  {city.name}
+                  <span className="city-time"><Daylight size={14} />{clockTime(now, city.zone)}</span>
+                </div>
+                <span className="city-title">{city.title}</span>
+                <ArrowUpRight className="city-enter" size={19} />
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+      <Globe sun={sun} active={active} onActive={setActive} />
+      <div className="atlas-hint"><Mouse size={17}/><span>拖动旋转</span><i/>滚轮缩放<i/>点击城市进入</div>
     </main>
   );
 }
