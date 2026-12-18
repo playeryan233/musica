@@ -252,21 +252,9 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'AUTOFOLLOW', enabled });
   }, []);
 
-  const setView = useCallback(
-    (view: ScoreView) => {
-      if (transport.currentStatus === 'playing') transport.pause();
-      dispatch({ type: 'VIEW', view });
-    },
-    [transport],
-  );
-
-  const setZoom = useCallback(
-    (zoom: number) => {
-      if (transport.currentStatus === 'playing') transport.pause();
-      dispatch({ type: 'ZOOM', zoom });
-    },
-    [transport],
-  );
+  // These changes only affect notation. Keep the audio and playhead running.
+  const setView = useCallback((view: ScoreView) => dispatch({ type: 'VIEW', view }), []);
+  const setZoom = useCallback((zoom: number) => dispatch({ type: 'ZOOM', zoom }), []);
 
   const value = useMemo<PracticeContextValue>(
     () => ({

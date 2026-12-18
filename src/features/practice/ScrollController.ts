@@ -100,7 +100,27 @@ export class ScrollController {
     if (Math.abs(target - this.lastTargetY) < TARGET_TOLERANCE_PX) return;
 
     this.lastTargetY = target;
-    this.scrollTo(target, 'smooth');
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    this.scrollTo(target, reducedMotion ? 'auto' : 'smooth');
+  }
+
+  /** Retain the current line's viewport position when the score reflows. */
+  relayout(previous: Rect | null, rect: Rect): void {
+    if (!this.autoFollow) return;
+    this.lastTargetY = -1;
+    if (!previous) {
+      this.follow(rect);
+      return;
+    }
+    // The browser may have clamped scrollTop while shrinking the score.
+    // That scroll event is a layout side effect, not a manual scroll.
+    this.programmaticUntil = Math.max(this.programmaticUntil, performance.now() + 80);
+    const { scrollTop, scrollHeight, clientHeight } = this.viewport;
+    const max = Math.max(0, scrollHeight - clientHeight);
+    const anchored = scrollTop > 0 ? scrollTop + rect.y - previous.y : 0;
+    const top = Math.min(max, Math.max(0, anchored));
+    const target = followTarget(rect, { scrollTop: top, clientHeight, scrollHeight }, this.insets) ?? top;
+    if (Math.abs(target - scrollTop) >= TARGET_TOLERANCE_PX) this.scrollTo(target, 'auto');
   }
 
   /** Jump back to the start (回到开头); no animation, no user-intent detection. */

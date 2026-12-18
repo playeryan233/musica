@@ -9,7 +9,7 @@ const CLICK_NOTES = [
 ] as const;
 
 /** Colours are picked from the music studio's palette. */
-const CLICK_COLORS = ['#3d96e4', '#5bc9ff', '#5376eb', '#815ce0', '#47babb'];
+const CLICK_COLORS = ['var(--accent)', 'var(--music-glint)', 'var(--accent-strong)'];
 
 /** Keep the layer light when someone clicks rapidly. */
 const MAX_ACTIVE_NOTES = 14;

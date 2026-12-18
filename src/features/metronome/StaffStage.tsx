@@ -1,11 +1,15 @@
 import {
+  memo,
   useCallback,
+  useImperativeHandle,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type Ref,
+  type RefObject,
 } from 'react';
 import {
   BRAVURA_FAMILY,
@@ -19,26 +23,22 @@ import type { BeatUnit, ClickKind, MetronomePattern, Playhead, Subdivision } fro
 
 interface StaffStageProps {
   pattern: MetronomePattern;
-  pendingPattern: MetronomePattern | null;
-  pendingAtStep: number | null;
   playing: boolean;
   playhead: Playhead | null;
   getPosition: () => number | null;
   noteSpeed: number;
-  onVisibleSteps: (steps: number) => void;
 }
 
 interface Layout {
-  spacing: number;
+  width: number;
   lineX: number;
-  count: number;
+  minSpacing: number;
   /** Distance between two staff lines, in px. Scales the whole engraving. */
   space: number;
   metaLeft: number;
   metaRight: number;
   clefEm: number;
   sigEm: number;
-  sigWidth: number;
   /** Centre of the time signature, relative to the staff's left edge. */
   sigCenter: number;
   showClef: boolean;
@@ -46,8 +46,6 @@ interface Layout {
 
 interface StaffNote {
   step: number;
-  loopStep: number;
-  patternId: 'A' | 'B';
   kind: ClickKind | null;
   pitch: number;
   /** Vertical offset from the middle staff line, in px. */
@@ -58,7 +56,7 @@ interface StaffNote {
   restTop: number;
   accent: boolean;
   barLine: boolean;
-  /** Horizontal offset in px (rests sit at the centre of the muted beat). */
+  /** Horizontal offset in steps for rests centred on a muted beat. */
   shift: number;
   beamCount: number;
   /** Consecutive steps that share one beam, following the meter. */
@@ -79,21 +77,8 @@ interface StaffNote {
   accentLeft: number;
 }
 
-const INITIAL_LAYOUT: Layout = {
-  spacing: 52,
-  lineX: 280,
-  count: 46,
-  space: 30,
-  metaLeft: 48,
-  metaRight: 150,
-  clefEm: 88.8,
-  sigEm: 93.6,
-  sigWidth: 44.5,
-  sigCenter: 96,
-  showClef: true,
-};
-
-const WINDOW_MARGIN = 12;
+const CROSSFADE_MS = 160;
+const SPEED_GLIDE_MS = 210;
 const SHIFT_AFTER_STEPS = 6;
 
 /** Fractions of one staff space (the distance between two staff lines). */
@@ -106,7 +91,11 @@ const MIN_STEM_FACTOR = 2.6;
 const MAX_BEAM_SLOPE_FACTOR = 0.7;
 const BEAM_THICKNESS_FACTOR = 0.46;
 const BEAM_GAP_FACTOR = 0.72;
-const TUPLET_EM_FACTOR = 3;
+const TUPLET_EM_FACTOR = 2.4;
+// Outer pitch = 2 staff spaces. Even a stem at that pitch pointing out
+// must fit, together with its outer beam and the strike-line marker.
+const MAX_STEM_TIP = 2 + MIN_STEM_FACTOR;
+const MAX_REACH = MAX_STEM_TIP + BEAM_THICKNESS_FACTOR;
 const ACCENT_EM_FACTOR = 3.6;
 
 /** Glyph metrics in SMuFL units (one unit = one staff space). */
@@ -128,37 +117,29 @@ function staffSpaceFor(width: number): number {
   return 30;
 }
 
-interface MetaMetrics {
-  metaLeft: number;
-  metaRight: number;
-  clefEm: number;
-  sigEm: number;
-  sigWidth: number;
-  sigCenter: number;
-}
-
-/** Fixed clef + time-signature block at the left of the staff, in px. */
-function metaMetricsFor(
-  width: number,
-  space: number,
-  beatsPerBar: number,
-  beatUnit: number,
-  showClef: boolean,
-): MetaMetrics {
+function layoutFor(width: number, height: number): Layout {
+  const verticalLimit = Math.floor((height / 2 - 26) / MAX_REACH);
+  const space = Math.min(staffSpaceFor(width), Math.max(16, verticalLimit));
+  const showClef = width >= SHOW_CLEF_MIN_WIDTH;
   const metaLeft = Math.round(width * 0.04) + 6;
   const clefEm = 4 * space * CLEF_SCALE;
   const clefWidth = showClef ? CLEF_WIDTH_FACTOR * (clefEm / 4) : 0;
   const gap = showClef ? CLEF_GAP_FACTOR * space : 0;
   const sigEm = 4 * space * SIG_SCALE;
-  const sigDigits = Math.max(String(beatsPerBar).length, String(beatUnit).length);
-  const sigWidth = SIG_DIGIT_WIDTH_FACTOR * (sigEm / 4) * sigDigits;
+  // Reserve two digits even for 4/4, so changing to 12/8 never moves the strike line.
+  const sigWidth = SIG_DIGIT_WIDTH_FACTOR * (sigEm / 4) * 2;
+  const metaRight = metaLeft + clefWidth + gap + sigWidth;
   return {
+    width,
+    space,
+    minSpacing: MIN_SPACING_FACTOR * space,
+    lineX: Math.max(Math.round(width * .27), Math.round(metaRight + 34)),
     metaLeft,
-    metaRight: metaLeft + clefWidth + gap + sigWidth,
+    metaRight,
     clefEm,
     sigEm,
-    sigWidth,
     sigCenter: clefWidth + gap + sigWidth / 2,
+    showClef,
   };
 }
 
@@ -186,11 +167,7 @@ type Geometry = ReturnType<typeof geometryFor>;
 interface BuildContext {
   pattern: MetronomePattern;
   pitchMap: number[];
-  pendingPattern: MetronomePattern | null;
-  pendingPitchMap: number[] | null;
-  pendingAtStep: number | null;
   space: number;
-  spacing: number;
 }
 
 function beamCountFor(beatUnit: BeatUnit, subdivision: Subdivision): number {
@@ -248,48 +225,38 @@ function flagFor(beamCount: number, stemUp: boolean): string {
 }
 
 function buildNotes(context: BuildContext, base: number, count: number): StaffNote[] {
-  const { pattern, pitchMap, pendingPattern, pendingPitchMap, pendingAtStep, space, spacing } =
-    context;
+  const { pattern, pitchMap, space } = context;
   const notes: StaffNote[] = [];
   const stepY = space / 2;
+  const loopLength = stepCount(pattern);
+  const subdivision = pattern.subdivision;
 
   for (let i = 0; i < count; i++) {
     const step = base + i;
-    const usePending =
-      pendingPattern !== null &&
-      pendingPitchMap !== null &&
-      pendingAtStep !== null &&
-      step >= pendingAtStep;
-    const chosen = usePending ? pendingPattern! : pattern;
-    const pitches = usePending ? pendingPitchMap! : pitchMap;
-    const loopLength = Math.max(1, stepCount(chosen));
-    const subdivision = Math.max(1, chosen.subdivision) as Subdivision;
-    const loopStep = ((step % loopLength) + loopLength) % loopLength;
-    const kind = clickKindAtStep(chosen, loopStep);
+    const loopStep = step % loopLength;
+    const kind = clickKindAtStep(pattern, loopStep);
     const isBeatStart = loopStep % subdivision === 0;
     // A muted beat is drawn as one rest; its subdivisions stay empty.
     if (kind === null && !isBeatStart) continue;
 
-    const pitch = pitches[loopStep] ?? 0;
-    const rest = kind === null ? restFor(chosen.beatUnit, space) : null;
+    const pitch = pitchMap[loopStep] ?? 0;
+    const rest = kind === null ? restFor(pattern.beatUnit, space) : null;
     notes.push({
       step,
-      loopStep,
-      patternId: usePending ? 'B' : 'A',
       kind,
       pitch,
       // Rests sit on the middle line regardless of the pitch the walk chose.
       y: kind === null ? 0 : -pitch * stepY,
-      hollow: noteValueFor(chosen.beatUnit, subdivision) <= 2,
+      hollow: noteValueFor(pattern.beatUnit, subdivision) <= 2,
       rest: rest?.glyph ?? null,
       restTop: rest?.top ?? 0,
       accent: kind === 'accent',
-      barLine: loopStep % Math.max(1, chosen.beatsPerBar * subdivision) === 0,
+      barLine: loopStep % Math.max(1, pattern.beatsPerBar * subdivision) === 0,
       // One rest represents the whole muted beat; centre it over the beat's
       // subdivisions instead of leaving it hanging on the first one.
-      shift: kind === null ? ((subdivision - 1) / 2) * spacing : 0,
-      beamCount: kind === null ? 0 : beamCountFor(chosen.beatUnit, subdivision),
-      groupSteps: beamGroupSteps(chosen),
+      shift: kind === null ? (subdivision - 1) / 2 : 0,
+      beamCount: kind === null ? 0 : beamCountFor(pattern.beatUnit, subdivision),
+      groupSteps: beamGroupSteps(pattern),
       tuplet: kind !== null && subdivision === 3 && loopStep % subdivision === 1,
       stemUp: false,
       stemX: 0,
@@ -311,8 +278,7 @@ function buildNotes(context: BuildContext, base: number, count: number): StaffNo
 }
 
 function decorateNotes(notes: StaffNote[], geo: Geometry, space: number): void {
-  const beatKey = (note: StaffNote) =>
-    `${note.patternId}:${Math.floor(note.step / Math.max(1, note.groupSteps))}`;
+  const beatKey = (note: StaffNote) => Math.floor(note.step / note.groupSteps);
 
   let index = 0;
   while (index < notes.length) {
@@ -401,6 +367,18 @@ function decorateRun(
   }
   line = line.map((value) => value + shift);
 
+  // A long compound group can put the fitted endpoint outside the stage.
+  // Interpolate towards a legal horizontal beam to retain a straight line
+  // and a usable stem length for every head.
+  const direction = down ? 1 : -1;
+  const outer = Math.max(...line.map(value => value * direction));
+  const limit = MAX_STEM_TIP * space;
+  if (outer > limit) {
+    const flat = Math.max(...run.map(note => note.y * direction)) + geo.minStem;
+    const ratio = (limit - flat) / (outer - flat);
+    line = line.map(value => direction * flat + (value - direction * flat) * ratio);
+  }
+
   run.forEach((note, i) => {
     const beamY = line[i];
     const attach = note.y + (down ? geo.headAttach : -geo.headAttach);
@@ -421,8 +399,8 @@ function decorateRun(
 }
 
 /**
- * Centre the tuplet "3" above the group: above the beam for up-stems, and above
- * the highest notehead when the beams sit below the notes.
+ * Keep the tuplet clear of the stems. Move it below the heads when the
+ * upper beam would push it into the top margin.
  */
 function decorateTuplets(
   run: StaffNote[],
@@ -445,384 +423,138 @@ function decorateTuplets(
     baseline = note.stemUp ? note.y - geo.stemLength - 0.45 * space : note.y - 1.9 * space;
   }
 
+  // Bravura's tuplet 3 extends 0.375 em above its baseline.
+  if (baseline - geo.tupletEm * 0.375 < -MAX_REACH * space) {
+    baseline = Math.max(...run.map(note => note.y)) + 1.85 * space;
+  }
+
   for (const note of marked) {
     note.tupletTop = baseline - 0.5 * geo.tupletEm - note.y;
   }
 }
 
-export function StaffStage({
-  pattern,
-  pendingPattern,
-  pendingAtStep,
-  playing,
-  playhead,
-  getPosition,
-  noteSpeed,
-  onVisibleSteps,
-}: StaffStageProps) {
-  const stageRef = useRef<HTMLElement>(null);
-  const [layout, setLayout] = useState<Layout>(INITIAL_LAYOUT);
-  const [base, setBase] = useState(0);
-  const [fontReady, setFontReady] = useState(() => {
-    if (typeof document === 'undefined' || !document.fonts) return false;
-    return document.fonts.check(`16px ${BRAVURA_FAMILY}`);
-  });
+interface Motion {
+  /** Fractional beat shared by the current and retiring engravings. */
+  beat: number | null;
+  spacing: number;
+}
 
-  const baseRef = useRef(0);
-  const layoutRef = useRef(layout);
-  const spacingRef = useRef(INITIAL_LAYOUT.spacing);
-  const positionRef = useRef(0);
-  const noteElements = useRef(new Map<number, HTMLElement>());
-  const noteShifts = useRef(new Map<number, number>());
-  const barElements = useRef(new Map<number, HTMLElement>());
-  const lastHit = useRef<number | null>(null);
+interface Track {
+  paint(): void;
+  hit(step: number | null): HTMLElement | null;
+  layer: HTMLDivElement;
+}
 
-  layoutRef.current = layout;
+interface TrackProps {
+  ref: Ref<Track>;
+  motion: RefObject<Motion>;
+  pattern: MetronomePattern;
+  layout: Layout;
+  retiring: boolean;
+}
 
-  const geo = useMemo(() => geometryFor(layout.space), [layout.space]);
+/**
+ * Each track converts the same beat into its own subdivision grid. Translate
+ * one belt per frame. Note positions only need recalculating when the window
+ * advances or the shared spacing changes.
+ */
+const StaffTrack = memo(function StaffTrack({ ref, motion, pattern, layout, retiring }: TrackProps) {
+  const layer = useRef<HTMLDivElement>(null);
+  const belt = useRef<HTMLDivElement>(null);
+  const lit = useRef<HTMLElement | null>(null);
+  const anchors = useRef<{ node: HTMLElement; offset: number }[]>([]);
+  const { space, width, minSpacing, lineX, metaRight } = layout;
+  const geo = useMemo(() => geometryFor(space), [space]);
   const pitchMap = useMemo(() => buildPitchMap(pattern), [pattern]);
-  const pendingPitchMap = useMemo(
-    () => (pendingPattern ? buildPitchMap(pendingPattern) : null),
-    [pendingPattern],
-  );
-
+  const [base, setBase] = useState(0);
+  // Keep complete beam groups in the window. Otherwise re-windowing midway
+  // through a group can flip the direction and slope of its visible stems.
+  const group = beamGroupSteps(pattern);
+  const stride = Math.ceil(SHIFT_AFTER_STEPS / group) * group;
+  const trailing = Math.ceil((lineX - metaRight) / minSpacing) + 1;
+  const count = Math.ceil(width / minSpacing / stride) * stride + stride * 2;
   const notes = useMemo(
-    () =>
-      buildNotes(
-        {
-          pattern,
-          pitchMap,
-          pendingPattern,
-          pendingPitchMap,
-          pendingAtStep,
-          space: layout.space,
-          spacing: layout.spacing,
-        },
-        base,
-        layout.count,
-      ),
-    [
-      pattern,
-      pitchMap,
-      pendingPattern,
-      pendingPitchMap,
-      pendingAtStep,
-      base,
-      layout.count,
-      layout.space,
-      layout.spacing,
-    ],
+    () => buildNotes({ pattern, pitchMap, space }, base, count),
+    [pattern, pitchMap, space, base, count],
   );
 
-  const barLines = notes.filter((note) => note.barLine);
-  const staffHeight = layout.space * 4;
-
-  // Load the music font once, then reveal the glyphs. Until it is ready the
-  // score is hidden instead of flashing fallback characters.
-  useEffect(() => {
-    ensureBravuraFont();
-    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
-    if (!fonts) {
-      setFontReady(true);
-      return;
+  const paint = useCallback(() => {
+    const { beat, spacing } = motion.current;
+    const position = (beat ?? 0) * pattern.subdivision;
+    const nextBase = Math.max(0, Math.floor((position - trailing) / stride) * stride);
+    if (nextBase !== base) {
+      setBase(nextBase);
+      // A resumed tab or large subdivision change may be far beyond the
+      // current window. Mount the correct notes before moving the belt.
+      if (Math.abs(nextBase - base) > stride) return;
     }
-    let cancelled = false;
-    fonts
-      .load(`16px ${BRAVURA_FAMILY}`)
-      .then(() => {
-        if (!cancelled) setFontReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) setFontReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const applyTransforms = useCallback((position: number) => {
-    const spacing = spacingRef.current;
-    const stage = stageRef.current;
-    if (!stage) return;
-    const { lineX, metaRight } = layoutRef.current;
-    const width = stage.clientWidth;
-    // Notes fade in just before the beat line and out at the far right. Doing
-    // this in JS instead of a CSS mask keeps the opacity off composited child
-    // layers, where Chromium applies the mask inconsistently.
+    const delta = (base - position) * spacing;
+    if (belt.current) belt.current.style.transform = `translate3d(${delta}px,0,0)`;
     const fadeStart = metaRight + 6;
-    const fadeEnd = Math.max(fadeStart + 8, lineX - 18);
-    const rightStart = width * 0.96;
-    const opacityFor = (x: number): number => {
-      let alpha =
-        x <= fadeStart ? 0 : x >= fadeEnd ? 1 : (x - fadeStart) / (fadeEnd - fadeStart);
-      if (x > rightStart) {
-        alpha = Math.min(alpha, Math.max(0, 1 - (x - rightStart) / (width - rightStart)));
-      }
-      return alpha;
-    };
-
-    stage.style.setProperty('--beam-width', `${spacing}px`);
-    for (const [step, element] of noteElements.current) {
-      const offset = (step - position) * spacing;
-      const x = lineX + (noteShifts.current.get(step) ?? 0) + offset;
-      element.style.transform = `translate3d(${offset}px, 0, 0)`;
-      element.style.opacity = `${opacityFor(x)}`;
+    const fadeWidth = Math.max(8, lineX - 18 - fadeStart);
+    for (const { node, offset } of anchors.current) {
+      const x = lineX + delta + offset * spacing;
+      const alpha = Math.max(0, Math.min(1, (x - fadeStart) / fadeWidth, (width - x) / (width * .04)));
+      const opacity = String(Math.round(alpha * 1000) / 1000);
+      if (node.style.opacity !== opacity) node.style.opacity = opacity;
     }
-    for (const [step, element] of barElements.current) {
-      const offset = (step - position) * spacing;
-      element.style.transform = `translate3d(${offset}px, 0, 0)`;
-      element.style.opacity = `${opacityFor(lineX + offset)}`;
-    }
-  }, []);
+  }, [base, lineX, metaRight, motion, pattern.subdivision, stride, trailing, width]);
 
   useLayoutEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    const measure = () => {
-      const width = stage.clientWidth;
-      if (!width) return;
+    anchors.current = Array.from(belt.current!.querySelectorAll<HTMLElement>('[data-offset]'),
+      node => ({ node, offset: Number(node.dataset.offset) }));
+    paint();
+  }, [notes, paint]);
 
-      const space = staffSpaceFor(width);
-      const showClef = width >= SHOW_CLEF_MIN_WIDTH;
-      const meta = metaMetricsFor(
-        width,
-        space,
-        pattern.beatsPerBar,
-        pattern.beatUnit,
-        showClef,
-      );
-
-      const minSpacing = MIN_SPACING_FACTOR * space;
-      const spacing = Math.min(
-        MAX_SPACING_FACTOR * space,
-        Math.max(minSpacing, (width / 22) * noteSpeed),
-      );
-      // Keep the beat line clear of the clef and time signature.
-      const lineX = Math.max(Math.round(width * 0.27), Math.round(meta.metaRight + 34));
-
-      setLayout({
-        spacing,
-        lineX,
-        count: Math.ceil(width / minSpacing) + WINDOW_MARGIN,
-        space,
-        ...meta,
-        showClef,
-      });
-      // Only the area right of the beat line is ahead of the user.
-      onVisibleSteps(Math.ceil((width - lineX) / spacing) + 1);
-    };
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(stage);
-    return () => observer.disconnect();
-  }, [noteSpeed, onVisibleSteps, pattern.beatsPerBar, pattern.beatUnit]);
-
-  // Ease the rendering spacing towards the target so speed changes glide.
-  useEffect(() => {
-    let frame = 0;
-    let last = performance.now();
-    const target = layout.spacing;
-    const step = (now: number) => {
-      const dt = Math.min(64, now - last);
-      last = now;
-      const k = 1 - Math.exp(-dt / 90);
-      spacingRef.current += (target - spacingRef.current) * k;
-      if (Math.abs(target - spacingRef.current) < 0.2) spacingRef.current = target;
-      applyTransforms(positionRef.current);
-      if (spacingRef.current !== target) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [layout.spacing, applyTransforms]);
-
-  useLayoutEffect(() => {
-    applyTransforms(positionRef.current);
-  }, [applyTransforms, layout, base, notes]);
-
-  // After a transition the engine keeps absolute step numbers, so the window
-  // needs no reset; only a stop/restart rewinds it.
-  useEffect(() => {
-    if (positionRef.current < baseRef.current) {
-      baseRef.current = 0;
-      setBase(0);
-    }
-  }, [pattern]);
-
-  const spawnBurst = useCallback((y: number) => {
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
-    }
-    const stage = stageRef.current;
-    if (!stage) return;
-    const burst = document.createElement('div');
-    burst.className = 'staff-burst';
-    burst.style.left = `${layoutRef.current.lineX}px`;
-    burst.style.top = `${y}px`;
-    for (let i = 0; i < 10; i++) {
-      const particle = document.createElement('span');
-      particle.className = 'staff-particle';
-      const angle = Math.random() * Math.PI * 2;
-      const distance = 24 + Math.random() * 40;
-      particle.style.setProperty('--dx', `${Math.cos(angle) * distance}px`);
-      particle.style.setProperty('--dy', `${Math.sin(angle) * distance - 12}px`);
-      particle.style.setProperty('--delay', `${Math.random() * 40}ms`);
-      burst.appendChild(particle);
-    }
-    stage.appendChild(burst);
-    window.setTimeout(() => burst.remove(), 700);
-  }, []);
-
-  const triggerHit = useCallback(
-    (step: number) => {
-      if (step < 0) {
-        lastHit.current = step;
-        return;
-      }
-      const previous = lastHit.current;
-      if (previous !== null) noteElements.current.get(previous)?.classList.remove('is-hit');
-
-      const note = noteElements.current.get(step);
-      // Only ordinary noteheads light up. Accented beats and rests stay still.
-      if (note && !note.classList.contains('is-accent') && !note.classList.contains('is-skip')) {
-        note.classList.remove('is-hit');
-        void note.offsetWidth;
-        note.classList.add('is-hit');
-        spawnBurst(note.offsetTop);
-      }
-      lastHit.current = step;
+  useImperativeHandle(ref, () => ({
+    layer: layer.current!,
+    paint,
+    hit(step) {
+      lit.current?.classList.remove('is-hit');
+      const note = step === null ? null : belt.current?.querySelector<HTMLElement>(`[data-step="${step}"]`);
+      lit.current = note && !note.classList.contains('is-skip') ? note : null;
+      lit.current?.classList.add('is-hit');
+      return lit.current;
     },
-    [spawnBurst],
-  );
+  }), [paint]);
 
-  useEffect(() => {
-    if (!playing) {
-      positionRef.current = 0;
-      baseRef.current = 0;
-      setBase(0);
-      applyTransforms(0);
-      lastHit.current = null;
-      for (const element of noteElements.current.values()) element.classList.remove('is-hit');
-      return;
-    }
-
-    let frame = 0;
-    const tick = () => {
-      const position = getPosition();
-      if (position !== null) {
-        positionRef.current = position;
-        applyTransforms(position);
-
-        const currentBase = baseRef.current;
-        if (
-          position >= 0 &&
-          (position < currentBase || position - currentBase >= SHIFT_AFTER_STEPS)
-        ) {
-          const nextBase = Math.max(0, Math.floor(position) - 2);
-          baseRef.current = nextBase;
-          setBase(nextBase);
-        }
-
-        const step = Math.floor(position);
-        if (step !== lastHit.current) triggerHit(step);
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [playing, getPosition, applyTransforms, triggerHit]);
-
-  const placeOnTrack = (element: HTMLElement, step: number) => {
-    const spacing = spacingRef.current;
-    element.style.transform = `translate3d(${(step - positionRef.current) * spacing}px, 0, 0)`;
-  };
-
-  const registerNote = (step: number, shift: number) => (element: HTMLElement | null) => {
-    if (!element) {
-      noteElements.current.delete(step);
-      noteShifts.current.delete(step);
-      return;
-    }
-    noteElements.current.set(step, element);
-    noteShifts.current.set(step, shift);
-    placeOnTrack(element, step);
-  };
-
-  const registerBar = (step: number) => (element: HTMLElement | null) => {
-    if (!element) {
-      barElements.current.delete(step);
-      return;
-    }
-    barElements.current.set(step, element);
-    placeOnTrack(element, step);
-  };
-
-  const liveBeat = playing && playhead ? playhead.beat + 1 : 1;
-  const barLabel = playing && playhead ? `第 ${playhead.bar + 1} 小节` : null;
-
-  const clefTop = layout.space - layout.clefEm / 2;
-  const numeratorTop = -layout.space - layout.sigEm / 2;
-  const denominatorTop = layout.space - layout.sigEm / 2;
+  const offsetLeft = (steps: number) => `calc(${lineX}px + ${steps} * var(--beam-width))`;
+  const staffHeight = space * 4;
+  const numeratorTop = -space - layout.sigEm / 2;
+  const denominatorTop = space - layout.sigEm / 2;
   const numeratorDigits = String(pattern.beatsPerBar).split('').map(Number);
   const denominatorDigits = String(pattern.beatUnit).split('').map(Number);
 
   return (
-    <section
-      className={`staff-stage${playing ? ' is-live' : ''}${fontReady ? ' is-font-ready' : ''}`}
-      ref={stageRef}
-      aria-hidden="true"
-    >
-      <div className="staff-paper">
-        {[0, 1, 2, 3, 4].map((line) => (
+    <div ref={layer} className={retiring ? 'staff-track is-retiring' : 'staff-track'}>
+      <div className="staff-meta" style={{ left: layout.metaLeft }}>
+        <span className="staff-timesig" style={{ left: layout.sigCenter }}>
           <span
-            key={line}
-            className="staff-line"
-            style={{ top: `calc(50% + ${(line - 2) * layout.space}px)` }}
-          />
-        ))}
-        <span
-          className="staff-system-line"
-          style={{ top: `calc(50% - ${staffHeight / 2}px)`, height: staffHeight }}
-        />
-
-        <div className="staff-meta" style={{ left: layout.metaLeft }}>
-          {layout.showClef && (
-            <span className="staff-clef" style={{ fontSize: layout.clefEm, top: clefTop }}>
-              {MUSIC_GLYPHS.gClef}
-            </span>
-          )}
-          <span className="staff-timesig" style={{ left: layout.sigCenter }}>
-            <span
-              className="staff-timesig-row"
-              style={{ top: numeratorTop, fontSize: layout.sigEm }}
-            >
-              {numeratorDigits.map((digit, i) => (
-                <span key={i}>{timeSigGlyph(digit)}</span>
-              ))}
-            </span>
-            <span
-              className="staff-timesig-row"
-              style={{ top: denominatorTop, fontSize: layout.sigEm }}
-            >
-              {denominatorDigits.map((digit, i) => (
-                <span key={i}>{timeSigGlyph(digit)}</span>
-              ))}
-            </span>
+            className="staff-timesig-row"
+            style={{ top: numeratorTop, fontSize: layout.sigEm }}
+          >
+            {numeratorDigits.map((digit, i) => (
+              <span key={i}>{timeSigGlyph(digit)}</span>
+            ))}
           </span>
-        </div>
+          <span
+            className="staff-timesig-row"
+            style={{ top: denominatorTop, fontSize: layout.sigEm }}
+          >
+            {denominatorDigits.map((digit, i) => (
+              <span key={i}>{timeSigGlyph(digit)}</span>
+            ))}
+          </span>
+        </span>
       </div>
-
-      <div className="staff-track" data-pending-step={pendingAtStep ?? ''}>
-        {barLines.map((note) => (
+      <div ref={belt} className="staff-belt" style={{ position: 'absolute', inset: 0 }}>
+        {notes.filter(note => note.barLine).map((note) => (
           <span
             key={`bar-${note.step}`}
-            ref={registerBar(note.step)}
+            data-offset={note.step - base - 0.5}
             className="staff-barline"
             style={{
-              left: layout.lineX,
+              left: offsetLeft(note.step - base - 0.5),
               top: `calc(50% - ${staffHeight / 2}px)`,
               height: staffHeight,
             }}
@@ -833,11 +565,11 @@ export function StaffStage({
           <span
             key={note.step}
             data-step={note.step}
-            ref={registerNote(note.step, note.shift)}
+            data-offset={note.step - base + note.shift}
             className={`staff-note${note.accent ? ' is-accent' : ''}${
-              note.rest ? ' is-skip' : ''
+              note.rest ? ' is-skip' : note.kind === 'sub' ? ' is-sub' : ''
             }`}
-            style={{ left: layout.lineX + note.shift, top: `calc(50% + ${note.y}px)` }}
+            style={{ left: offsetLeft(note.step - base + note.shift), top: `calc(50% + ${note.y}px)` }}
           >
             {note.rest ? (
               <span className="staff-rest" style={{ fontSize: geo.restEm, top: note.restTop }}>
@@ -867,7 +599,7 @@ export function StaffStage({
                           left: note.stemX,
                           top,
                           height: geo.beamThickness,
-                          '--beam-skew': `${Math.atan2(note.beamSlope, layout.spacing)}rad`,
+                          '--beam-skew': `atan2(${note.beamSlope}px, var(--beam-width))`,
                         } as CSSProperties
                       }
                     />
@@ -902,11 +634,247 @@ export function StaffStage({
           </span>
         ))}
       </div>
+    </div>
+  );
+});
+
+function reduceMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
+function burstAt(stage: HTMLElement, note: HTMLElement, lineX: number) {
+  if (reduceMotion() || stage.closest('[data-particles="off"]')) return;
+  const bursts = stage.querySelectorAll('.staff-burst');
+  if (bursts.length >= 6) bursts[0].remove();
+  const kind = note.classList.contains('is-accent')
+    ? 'accent'
+    : note.classList.contains('is-sub') ? 'sub' : 'normal';
+  const count = kind === 'accent' ? 13 : kind === 'sub' ? 3 : 7;
+  const radius = kind === 'accent' ? 62 : kind === 'sub' ? 24 : 42;
+  const burst = document.createElement('div');
+  burst.className = `staff-burst is-${kind}`;
+  burst.style.left = `${lineX}px`;
+  burst.style.top = note.style.top;
+  for (let i = 0; i < count; i++) {
+    const particle = document.createElement('span');
+    particle.className = 'staff-particle';
+    const angle = (i + Math.random()) * 2 * Math.PI / count;
+    const distance = radius * (.45 + Math.random() * .55);
+    particle.style.setProperty('--dx', `${Math.cos(angle) * distance}px`);
+    particle.style.setProperty('--dy', `${Math.sin(angle) * distance - 10}px`);
+    particle.style.setProperty('--delay', `${Math.random() * 40}ms`);
+    burst.appendChild(particle);
+  }
+  stage.appendChild(burst);
+  window.setTimeout(() => burst.remove(), 700);
+}
+
+interface Layer {
+  pattern: MetronomePattern;
+  key: number;
+}
+
+interface Layers {
+  current: Layer;
+  previous: Layer | null;
+  startOpacity: number;
+}
+
+export function StaffStage({ pattern, playing, playhead, getPosition, noteSpeed }: StaffStageProps) {
+  const stageRef = useRef<HTMLElement>(null);
+  const [layout, setLayout] = useState(() => layoutFor(0, 0));
+  const [fontReady, setFontReady] = useState(false);
+  const motion = useRef<Motion>({ beat: null, spacing: 0 });
+  const activeTrack = useRef<Track>(null);
+  const retiringTrack = useRef<Track>(null);
+  const fadeIn = useRef<Animation | null>(null);
+  const [layers, setLayers] = useState<Layers>({
+    current: { pattern, key: 0 },
+    previous: null,
+    startOpacity: 0,
+  });
+
+  // When a fade is interrupted, keep the brighter track at its current
+  // opacity and give the remaining opacity to the new engraving.
+  useLayoutEffect(() => {
+    if (pattern === layers.current.pattern) return;
+    const progress = fadeIn.current ? fadeIn.current.effect?.getComputedTiming().progress ?? 0 : 1;
+    const opacity = layers.startOpacity + (1 - layers.startOpacity) * progress;
+    const keepPrevious = layers.previous && opacity < 0.5;
+    setLayers({
+      current: { pattern, key: layers.current.key + 1 },
+      previous: keepPrevious ? layers.previous : layers.current,
+      startOpacity: keepPrevious ? opacity : 1 - opacity,
+    });
+  }, [pattern, layers]);
+
+  // Load the music font once, then reveal the glyphs. Until it is ready the
+  // score is hidden instead of flashing fallback characters.
+  useEffect(() => {
+    ensureBravuraFont();
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (!fonts) {
+      setFontReady(true);
+      return;
+    }
+    let cancelled = false;
+    fonts
+      .load(`16px ${BRAVURA_FAMILY}`)
+      .then(() => {
+        if (!cancelled) setFontReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setFontReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const stage = stageRef.current!;
+    const measure = () => {
+      const next = layoutFor(stage.clientWidth, stage.clientHeight);
+      setLayout(prev => prev.width === next.width && prev.space === next.space ? prev : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  // The old track keeps moving while the new one takes over, including on
+  // rapid edits. Never retain more than one retiring layer.
+  useLayoutEffect(() => {
+    if (!layers.previous) return;
+    const finish = () => setLayers(prev => prev === layers ? { ...prev, previous: null } : prev);
+    if (reduceMotion() || !activeTrack.current?.layer.animate || !retiringTrack.current) {
+      finish();
+      return;
+    }
+    const { startOpacity } = layers;
+    const duration = CROSSFADE_MS * (1 - startOpacity);
+    const timing = { duration, easing: 'ease-out', fill: 'forwards' } as const;
+    const appear = activeTrack.current.layer.animate({ opacity: [startOpacity, 1] }, timing);
+    const retire = retiringTrack.current.layer.animate({ opacity: [1 - startOpacity, 0] }, timing);
+    fadeIn.current = appear;
+    retire.onfinish = finish;
+    return () => {
+      fadeIn.current = null;
+      retire.onfinish = null;
+      appear.cancel();
+      retire.cancel();
+    };
+  }, [layers]);
+
+  useLayoutEffect(() => {
+    if (!layout.width) return;
+    const stage = stageRef.current!;
+    const state = motion.current;
+    // Spacing follows the staff scale, so even on a phone each visual speed
+    // gets a distinct distance, with room for a head and a bar line.
+    const target = Math.max(layout.minSpacing, Math.min(MAX_SPACING_FACTOR, 2 * noteSpeed) * layout.space);
+    const initial = state.spacing || target;
+    const duration = initial === target || reduceMotion() ? 0 : SPEED_GLIDE_MS;
+    const started = performance.now();
+    let frame = 0;
+
+    if (!playing) {
+      state.beat = null;
+      activeTrack.current?.hit(null);
+      stage.querySelectorAll('.staff-burst').forEach(node => node.remove());
+    }
+    const paint = (now: number, sampleAudio: boolean) => {
+      const t = duration ? Math.max(0, Math.min(1, (now - started) / duration)) : 1;
+      const spacing = target + (initial - target) * (1 - t) ** 3;
+      if (spacing !== state.spacing) {
+        state.spacing = spacing;
+        stage.style.setProperty('--beam-width', `${spacing}px`);
+      }
+
+      // A parent layout effect may still be reconfiguring the audio engine.
+      // Reproject the last *beat* immediately, then sample new steps on rAF.
+      const position = sampleAudio ? getPosition() : null;
+      if (position !== null) {
+        const step = Math.floor(position);
+        const before = state.beat === null ? -1 : Math.floor(state.beat * pattern.subdivision);
+        state.beat = position / pattern.subdivision;
+        if (step >= 0 && step > before) {
+          const note = activeTrack.current?.hit(step);
+          if (note) burstAt(stage, note, layout.lineX);
+        }
+      }
+      activeTrack.current?.paint();
+      retiringTrack.current?.paint();
+      if (playing || t < 1) frame = requestAnimationFrame(tick);
+    };
+    const tick = (now: number) => paint(now, playing);
+    paint(started, false);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, getPosition, layout, noteSpeed, pattern.subdivision]);
+
+  const staffHeight = layout.space * 4;
+  const liveBeat = playing && playhead ? playhead.beat + 1 : 1;
+  const barLabel = playing && playhead ? `第 ${playhead.bar + 1} 小节` : null;
+  return (
+    <section
+      className={`staff-stage${playing ? ' is-live' : ''}${fontReady ? ' is-font-ready' : ''}`}
+      ref={stageRef}
+      aria-hidden="true"
+    >
+      <div className="staff-paper">
+        {[0, 1, 2, 3, 4].map((line) => (
+          <span
+            key={line}
+            className="staff-line"
+            style={{ top: `calc(50% + ${(line - 2) * layout.space}px)` }}
+          />
+        ))}
+        <span
+          className="staff-system-line"
+          style={{ top: `calc(50% - ${staffHeight / 2}px)`, height: staffHeight }}
+        />
+
+        <div className="staff-meta" style={{ left: layout.metaLeft }}>
+          {layout.showClef && (
+            <span
+              className="staff-clef"
+              style={{ fontSize: layout.clefEm, top: layout.space - layout.clefEm / 2 }}
+            >
+              {MUSIC_GLYPHS.gClef}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {layout.width > 0 && (
+        <StaffTrack
+          key={layers.current.key}
+          ref={activeTrack}
+          pattern={layers.current.pattern}
+          motion={motion}
+          layout={layout}
+          retiring={false}
+        />
+      )}
+      {layers.previous && (
+        <StaffTrack
+          key={layers.previous.key}
+          ref={retiringTrack}
+          pattern={layers.previous.pattern}
+          motion={motion}
+          layout={layout}
+          retiring
+        />
+      )}
 
       <div className="beat-line" style={{ left: layout.lineX }} />
 
-      <div className="staff-hud" style={{ left: layout.lineX }}>
-        <span className="staff-beat" key={playhead?.step ?? 'idle'}>
+      <div className="staff-hud" style={{ left: layout.metaLeft + 8 }}>
+        <span
+          className="staff-beat"
+          key={playhead ? Math.floor(playhead.step / pattern.subdivision) : 'idle'}
+        >
           {liveBeat}
         </span>
         {barLabel && <span className="staff-bar">{barLabel}</span>}

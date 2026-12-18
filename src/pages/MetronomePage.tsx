@@ -1,5 +1,6 @@
 import './music.css';
-import { useEffect, useState, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
+import { BpmInput } from '../shared/BpmInput';
 import { TIMBRE_IDS, TIMBRE_LABELS } from '../features/audio/timbres';
 import { PatternEditor } from '../features/metronome/PatternEditor';
 import { ScrollPicker, type PickerOption } from '../features/metronome/ScrollPicker';
@@ -20,6 +21,7 @@ import {
   type NoteSpeed,
   type Subdivision,
 } from '../features/metronome/types';
+import { LightDust } from '../features/ambience/LightDust';
 import { SiteHeader } from '../shared/SiteHeader';
 import { useSpaceToggle } from '../shared/useSpaceToggle';
 
@@ -72,57 +74,9 @@ function PlayIcon({ playing }: { playing: boolean }) {
   );
 }
 
-function BpmField({ bpm, onChange }: { bpm: number; onChange: (bpm: number) => void }) {
-  const [text, setText] = useState(String(bpm));
-
-  useEffect(() => {
-    setText(String(bpm));
-  }, [bpm]);
-
-  const commit = () => {
-    const value = Number(text);
-    if (text.trim() === '' || !Number.isFinite(value)) {
-      setText(String(bpm));
-      return;
-    }
-    const clamped = Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(value)));
-    onChange(clamped);
-    setText(String(clamped));
-  };
-
-  return (
-    <div className="bpm-display">
-      <input
-        className="bpm-number"
-        type="number"
-        min={BPM_MIN}
-        max={BPM_MAX}
-        step={1}
-        inputMode="numeric"
-        aria-label="BPM（每分钟拍数）"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            commit();
-          }
-        }}
-      />
-      <span className="bpm-caption">BPM</span>
-    </div>
-  );
-}
-
 export function MetronomePage() {
   const {
     settings,
-    appliedSettings,
-    pending,
-    pendingPattern,
-    pendingAtStep,
-    setVisibleSteps,
     playing,
     playhead,
     getPosition,
@@ -142,7 +96,6 @@ export function MetronomePage() {
   } = useMetronome();
 
   const pattern = settings.pattern;
-  const appliedPattern = appliedSettings.pattern;
   const subdivisionOptions: PickerOption<Subdivision>[] = SUBDIVISIONS.map((value) => ({
     value,
     label: subdivisionLabel(pattern.beatUnit, value),
@@ -188,20 +141,6 @@ export function MetronomePage() {
                 {statusText}
               </strong>
               <span className="muted">{summary}</span>
-              {pending && pendingAtStep !== null && (
-                <span className="pending-chip">
-                  谱面改动将在画面外生效 · 约{' '}
-                  {Math.max(
-                    1,
-                    Math.round(
-                      (Math.max(0, pendingAtStep - (playhead?.step ?? 0)) * 60) /
-                        settings.bpm /
-                        Math.max(1, pattern.subdivision),
-                    ),
-                  )}{' '}
-                  秒
-                </span>
-              )}
             </div>
             <label className="volume-control">
               <span>音量</span>
@@ -218,16 +157,16 @@ export function MetronomePage() {
           </div>
         </div>
 
-        <StaffStage
-          pattern={appliedPattern}
-          pendingPattern={pendingPattern}
-          pendingAtStep={pendingAtStep}
-          playing={playing}
-          playhead={playhead}
-          getPosition={getPosition}
-          noteSpeed={NOTE_SPEED_SCALE[appliedSettings.noteSpeed]}
-          onVisibleSteps={setVisibleSteps}
-        />
+        <div className="staff-panel">
+          <StaffStage
+            pattern={pattern}
+            playing={playing}
+            playhead={playhead}
+            getPosition={getPosition}
+            noteSpeed={NOTE_SPEED_SCALE[settings.noteSpeed]}
+          />
+          <LightDust />
+        </div>
 
         <section className="metro-dashboard">
           <section className="dash-card dash-tempo" aria-label="速度">
@@ -247,7 +186,17 @@ export function MetronomePage() {
               >
                 −
               </button>
-              <BpmField bpm={settings.bpm} onChange={setBpm} />
+              <div className="bpm-display">
+                <BpmInput
+                  className="bpm-number"
+                  bpm={settings.bpm}
+                  min={BPM_MIN}
+                  max={BPM_MAX}
+                  label="BPM（每分钟拍数）"
+                  onChange={setBpm}
+                />
+                <span className="bpm-caption">BPM</span>
+              </div>
               <button
                 type="button"
                 className="step-btn"
@@ -299,6 +248,7 @@ export function MetronomePage() {
             <ScrollPicker
               label="单位"
               ariaLabel="拍号单位"
+              fit
               options={BEAT_UNIT_OPTIONS}
               value={pattern.beatUnit}
               onChange={(value) => setBeatUnit(value as BeatUnit)}
@@ -318,6 +268,7 @@ export function MetronomePage() {
             <ScrollPicker
               label="每拍时值"
               ariaLabel="每拍音符时值"
+              fit
               options={subdivisionOptions}
               value={pattern.subdivision}
               onChange={(value) => setSubdivision(value as Subdivision)}
@@ -337,6 +288,7 @@ export function MetronomePage() {
             <ScrollPicker
               label="点击音"
               ariaLabel="节拍器音色"
+              fit
               options={TIMBRE_OPTIONS}
               value={settings.timbre}
               onChange={setTimbre}

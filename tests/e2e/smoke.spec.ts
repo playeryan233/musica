@@ -170,16 +170,11 @@ test('音乐室有持续滚动的随机乐谱', async ({ page }) => {
   // Consecutive notes are beamed, and notes that reached the invisible hit
   // line switch to a bright colour derived from their pitch.
   await expect(staff.locator('.home-staff-beam').first()).toBeVisible();
-  const lit = staff.locator('.home-staff-note.is-hit .home-staff-head').first();
-  await expect(lit).toBeVisible();
-  // The colour transition takes ~160ms, so poll instead of sampling once.
-  await expect
-    .poll(async () =>
-      lit
-        .evaluate((el) => (el.parentElement ? getComputedStyle(el.parentElement).color : ''))
-        .catch(() => ''),
-    )
-    .not.toBe('rgb(224, 239, 255)');
+  const lit = staff.locator('.home-staff-note.is-hit').first();
+  await expect(lit.locator('.home-staff-head')).toBeVisible();
+  const unlit = staff.locator('.home-staff-note:not(.is-hit)').first();
+  const ink = await unlit.evaluate((el) => getComputedStyle(el).color);
+  await expect(lit).not.toHaveCSS('color', ink);
 });
 
 test('D 大调卡农出现在曲库且可以直接打开', async ({ page }) => {

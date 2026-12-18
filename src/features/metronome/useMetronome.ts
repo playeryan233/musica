@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TimbreId } from '../audio/timbres';
 import { MetronomeEngine } from './MetronomeEngine';
 import { WebAudioMetronomeOutput } from './WebAudioMetronomeOutput';
@@ -28,14 +28,6 @@ const SAVE_DEBOUNCE_MS = 200;
 
 export interface MetronomeController {
   settings: MetronomeSettings;
-  /** Settings the engine and the staff are actually using right now. */
-  appliedSettings: MetronomeSettings;
-  /** A pattern change is queued for a step that is still off screen. */
-  pending: boolean;
-  pendingPattern: MetronomePattern | null;
-  pendingAtStep: number | null;
-  /** Tell the engine how many upcoming steps the staff can show. */
-  setVisibleSteps: (steps: number) => void;
   playing: boolean;
   playhead: Playhead | null;
   /** Fractional step position for the staff animation; null while stopped. */
@@ -65,11 +57,6 @@ export interface MetronomeController {
  */
 export function useMetronome(): MetronomeController {
   const [settings, setSettings] = useState<MetronomeSettings>(() => loadMetronomeSettings());
-  const [applied, setApplied] = useState<MetronomeSettings>(settings);
-  const [pendingState, setPendingState] = useState<{
-    pattern: MetronomePattern;
-    atStep: number;
-  } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [playhead, setPlayhead] = useState<Playhead | null>(null);
 
@@ -82,41 +69,26 @@ export function useMetronome(): MetronomeController {
   const engine = engineRef.current;
 
   const latest = useRef(settings);
-  latest.current = settings;
-  const appliedRef = useRef(applied);
-  const pendingRef = useRef<{ settings: MetronomeSettings; atStep: number } | null>(null);
-  const visibilitySteps = useRef(24);
-
   const taps = useRef<number[]>([]);
+  const lastBeat = useRef(-1);
 
-  const syncEngineState = useCallback(() => {
-    const active = engine.currentSettings;
-    if (active !== appliedRef.current) {
-      appliedRef.current = active;
-      setApplied(active);
-    }
-    const queued = engine.getPending();
-    if (queued !== pendingRef.current) {
-      pendingRef.current = queued;
-      setPendingState(
-        queued ? { pattern: queued.settings.pattern, atStep: queued.atStep } : null,
-      );
+  // The staff reads fractional positions directly. Update React only on a
+  // new beat, or when a pattern edit changes the meaning of the current one.
+  const syncPlayhead = useCallback((force = false) => {
+    const next = engine.getPlayhead();
+    const key = next ? next.step - next.subdivisionIndex : -1;
+    if (force || lastBeat.current !== key) {
+      lastBeat.current = key;
+      setPlayhead(next);
     }
   }, [engine]);
 
-  // Keep the engine in sync with React state (also applies the very first
-  // settings, so localStorage values are used before the first click).
-  useEffect(() => {
+  useLayoutEffect(() => {
+    latest.current = settings;
+    const changed = settings.pattern !== engine.currentSettings.pattern;
     engine.setSettings(settings);
-    // While stopped every change applies immediately; while playing the engine
-    // holds pattern changes until the new notes are still off screen.
-    if (!engine.isPlaying) {
-      appliedRef.current = engine.currentSettings;
-      pendingRef.current = null;
-      setApplied(engine.currentSettings);
-      setPendingState(null);
-    }
-  }, [engine, settings]);
+    if (changed && engine.isPlaying) syncPlayhead(true);
+  }, [engine, settings, syncPlayhead]);
 
   useEffect(() => {
     const id = setTimeout(() => saveMetronomeSettings(latest.current), SAVE_DEBOUNCE_MS);
@@ -131,60 +103,30 @@ export function useMetronome(): MetronomeController {
     };
   }, [engine, output]);
 
-  // Poll the audio-driven playhead at animation rate, but only re-render when
-  // the current beat changes (not on every frame or subdivision).
   useEffect(() => {
-    if (!playing) {
-      setPlayhead(null);
-      return;
-    }
+    if (!playing) return;
     let raf = 0;
-    let lastKey = -1;
     const tick = () => {
-      syncEngineState();
-      const next = engine.getPlayhead();
-      if (next) {
-        // Step index of the current beat's start: unique across loops, so the
-        // beat pulse animation can restart even when bar/beat repeat.
-        const key = next.step - next.subdivisionIndex;
-        if (key !== lastKey) {
-          lastKey = key;
-          setPlayhead(next);
-        }
-      }
+      syncPlayhead();
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [engine, playing, syncEngineState]);
+  }, [playing, syncPlayhead]);
 
   const start = useCallback(async () => {
     await engine.start(latest.current);
-    syncEngineState();
+    syncPlayhead();
     setPlaying(engine.isPlaying);
-  }, [engine, syncEngineState]);
+  }, [engine, syncPlayhead]);
 
   const getPosition = useCallback(() => engine.getPosition(), [engine]);
 
-  const setVisibleSteps = useCallback(
-    (steps: number) => {
-      visibilitySteps.current = Math.max(1, Math.round(steps));
-      engine.setDeferSteps(visibilitySteps.current + 2);
-      syncEngineState();
-    },
-    [engine, syncEngineState],
-  );
-
   const stop = useCallback(() => {
     engine.stop();
-    // Now that playback is stopped, apply any queued pattern immediately.
-    engine.setSettings(latest.current);
-    appliedRef.current = engine.currentSettings;
-    pendingRef.current = null;
-    setApplied(engine.currentSettings);
-    setPendingState(null);
+    syncPlayhead();
     setPlaying(false);
-  }, [engine]);
+  }, [engine, syncPlayhead]);
 
   const toggle = useCallback(() => {
     if (engine.isPlaying) stop();
@@ -281,11 +223,6 @@ export function useMetronome(): MetronomeController {
 
   return {
     settings,
-    appliedSettings: applied,
-    pending: pendingState !== null,
-    pendingPattern: pendingState?.pattern ?? null,
-    pendingAtStep: pendingState?.atStep ?? null,
-    setVisibleSteps,
     playing,
     playhead,
     getPosition,

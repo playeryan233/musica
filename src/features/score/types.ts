@@ -29,9 +29,7 @@ export interface ScoreAdapter {
     zoom: number,
     signal?: AbortSignal,
   ): Promise<void>;
-  setView(view: ScoreView): Promise<void>;
-  setZoom(scale: number): Promise<void>;
-  resizeRender(): void;
+  setDisplay(view: ScoreView, scale: number): void;
   getTimelineSource(): TimelineSource | null;
   getBarRect(barIndex: number): Rect | null;
   onLayoutChanged(listener: () => void): () => void;

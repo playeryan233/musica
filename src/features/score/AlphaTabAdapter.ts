@@ -22,6 +22,8 @@ export class AlphaTabAdapter implements ScoreAdapter {
   private loadReject: ((e: unknown) => void) | null = null;
   private scoreLoaded = false;
   private pendingView: ScoreView = 'standard';
+  private updating = false;
+  private queuedDisplay: { view: ScoreView; scale: number } | null = null;
 
   constructor(private element: HTMLElement) {}
 
@@ -59,28 +61,23 @@ export class AlphaTabAdapter implements ScoreAdapter {
     });
   }
 
-  async setView(view: ScoreView): Promise<void> {
-    this.pendingView = view;
-    if (this.applyViewFlags(view)) {
-      this.api?.render();
-    }
-  }
-
-  async setZoom(scale: number): Promise<void> {
+  /** Send one view/zoom pair to the worker. Superseded edits never queue up. */
+  setDisplay(view: ScoreView, scale: number): void {
     const api = this.api;
     if (!api) return;
-    if (api.settings.display.scale === scale) return;
-    api.settings.display.scale = scale;
-    api.updateSettings();
+    if (this.updating) {
+      this.queuedDisplay = { view, scale };
+      return;
+    }
+    const viewChanged = this.applyViewFlags(view);
+    const scaleChanged = api.settings.display.scale !== scale;
+    if (!viewChanged && !scaleChanged) return;
+    this.updating = true;
+    if (scaleChanged) {
+      api.settings.display.scale = scale;
+      api.updateSettings();
+    }
     api.render();
-  }
-
-  resizeRender(): void {
-    this.api?.renderer.resizeRender();
-  }
-
-  get hasScore(): boolean {
-    return this.scoreLoaded;
   }
 
   getTimelineSource(): TimelineSource | null {
@@ -112,6 +109,8 @@ export class AlphaTabAdapter implements ScoreAdapter {
     this.offError = null;
     this.loadResolve = null;
     this.loadReject = null;
+    this.queuedDisplay = null;
+    this.updating = false;
     this.timelineSource = null;
     this.api?.destroy();
     this.api = null;
@@ -138,6 +137,11 @@ export class AlphaTabAdapter implements ScoreAdapter {
     this.offScoreLoaded = api.scoreLoaded.on((score) => {
       this.scoreLoaded = true;
       this.timelineSource = this.buildTimelineSource(score);
+      // A short exercise fits comfortably in memory. Deliver its SVG in the
+      // same pass as the layout so zooming never waits on IntersectionObserver
+      // to repopulate empty staff rows. Keep virtualisation for long scores.
+      api.settings.core.enableLazyLoading = score.masterBars.length > 64;
+      api.updateSettings();
       // Apply the view before the first render so standard/tab/both is correct.
       this.applyViewFlags(this.pendingView);
     });
@@ -154,9 +158,15 @@ export class AlphaTabAdapter implements ScoreAdapter {
         resolve();
       }
       this.emitLayoutChanged();
+      this.updating = false;
+      const queued = this.queuedDisplay;
+      this.queuedDisplay = null;
+      if (queued) this.setDisplay(queued.view, queued.scale);
     });
 
     this.offError = api.error.on((e) => {
+      this.updating = false;
+      this.queuedDisplay = null;
       if (this.loadReject) {
         const reject = this.loadReject;
         this.loadResolve = null;

@@ -5,6 +5,7 @@ import { ScrollingStaff } from '../features/home/ScrollingStaff';
 import { preferenceRepository } from '../features/preferences/preferenceRepository';
 import { SongRepository } from '../features/songs/songRepository';
 import { SCORE_VIEWS, VIEW_LABELS, type ScoreView, type SongMetadata } from '../features/songs/types';
+import { LightDust } from '../features/ambience/LightDust';
 import { SiteHeader } from '../shared/SiteHeader';
 import { MUSIC_GLYPHS } from '../shared/bravura';
 import './music.css';
@@ -12,14 +13,15 @@ import './music.css';
 function StaffIllustration() {
   return (
     <div className="music-illustration" aria-hidden="true">
+      <LightDust count={72} />
       <svg viewBox="0 0 800 400" preserveAspectRatio="none" className="music-waves">
         <defs>
           <linearGradient id="staff-aurora">
-            <stop stopColor="#4378ff" stopOpacity="0" />
-            <stop offset=".3" stopColor="#53cfff" />
-            <stop offset=".57" stopColor="#4e87ff" />
-            <stop offset=".8" stopColor="#a980ff" />
-            <stop offset="1" stopColor="#45cbff" stopOpacity="0" />
+            <stop stopColor="var(--music-glow)" stopOpacity="0" />
+            <stop offset=".3" stopColor="var(--accent)" />
+            <stop offset=".57" stopColor="var(--accent)" />
+            <stop offset=".8" stopColor="var(--music-glint)" />
+            <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
           </linearGradient>
         </defs>
         <g fill="none" stroke="url(#staff-aurora)" strokeWidth=".85">
@@ -31,7 +33,7 @@ function StaffIllustration() {
             />
           ))}
         </g>
-        <g fill="#bcdeff">
+        <g fill="var(--accent-strong)">
           {Array.from({ length: 94 }, (_, i) => (
             <circle
               key={i}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, Earth, MapPin } from 'lucide-react';
 import { destinationFor, destinations } from '../app/destinations';
+import { AppearanceMenu } from '../features/ambience/MusicTheme';
 import { BrandLogo } from './BrandLogo';
 import { clockTime, useNow } from './time';
 
@@ -48,7 +49,7 @@ export function SiteHeader() {
       <BrandLogo />
       <div className="site-switch" ref={menu}>
         <button type="button" aria-label="切换城市" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <city.icon size={17} color={city.accent} /> {city.name} <ChevronDown size={15} />
+          <city.icon size={17} color={city.id === 'vienna' ? 'var(--accent)' : city.accent} /> {city.name} <ChevronDown size={15} />
         </button>
         {open && (
           <div className="site-menu" onClick={() => setOpen(false)}>
@@ -69,6 +70,7 @@ export function SiteHeader() {
           <NavLink to="/metronome">节拍器</NavLink>
         </nav>
       )}
+      {city.id === 'vienna' && <AppearanceMenu />}
       <CityClock name={city.english} zone={city.zone} />
     </header>
   );

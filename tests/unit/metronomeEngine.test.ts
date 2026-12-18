@@ -158,94 +158,160 @@ describe('MetronomeEngine', () => {
     expect(engine.getPosition()).toBeNull();
   });
 
-  it('applies a BPM change from the next step without dropping the beat', async () => {
+  it('changes tempo from the current fractional beat with no phase jump', async () => {
     const audio = new FakeAudio();
-    const engine = new MetronomeEngine(audio, createDefaultSettings());
+    const settings = createDefaultSettings();
+    const engine = new MetronomeEngine(audio, settings);
     await engine.start();
     advance(audio, 1000);
     expect(audio.times()).toEqual([0.05, 0.8]);
 
-    engine.setSettings({ ...createDefaultSettings(), bpm: 120 });
+    const before = engine.getPosition()!;
+    engine.setSettings({ ...settings, bpm: 120 });
+    expect(engine.getPosition()).toBeCloseTo(before, 10);
+    expect(engine.getPlayhead()?.beat).toBe(1);
     advance(audio, 1100);
 
-    // Step 2 keeps its old time (1.55 s); following steps use 0.5 s per beat.
-    expect(audio.times()).toEqual([0.05, 0.8, 1.55, 2.05]);
+    // At t=1 we have played 4/15 of beat two. The remaining 11/15 takes
+    // 11/30 seconds at the new tempo. Subsequent beats are 0.5 s apart.
+    expect(audio.times()).toEqual([0.05, 0.8, 1.367, 1.867]);
     expect(audio.kinds()).toEqual(['accent', 'normal', 'normal', 'normal']);
   });
 
-  it('queues accent edits for the off-screen transition', async () => {
+  it('replaces a queued click immediately on rapid accent, skip and revert edits', async () => {
     const audio = new FakeAudio();
     const settings = createDefaultSettings();
     const engine = new MetronomeEngine(audio, settings);
     await engine.start();
-    advance(audio, 1000);
+    advance(audio, 725); // 75 ms to the second beat, already queued by look-ahead
+    expect(audio.times()).toEqual([0.05, 0.8]);
 
-    const edited = { ...settings, pattern: setBeat(settings.pattern, 2, 'accent') };
-    engine.setSettings(edited);
+    engine.setSettings({ ...settings, pattern: setBeat(settings.pattern, 1, 'accent') });
+    expect(audio.kinds()).toEqual(['accent', 'accent']);
+    expect(audio.clicks[1].canceled).toBe(true);
+    engine.setSettings({ ...settings, pattern: setBeat(settings.pattern, 1, 'skip') });
+    expect(audio.times()).toEqual([0.05]);
 
-    // 4/4 -> 4/4: the transition is the next loop at step 4, still ahead.
-    expect(engine.getPending()?.atStep).toBe(4);
-    advance(audio, 600); // 1.6 s; beat 3 at 1.55 s still uses the old pattern
-    const click = audio.sounded().find((c) => Math.abs(c.at - 1.55) < 1e-6);
-    expect(click?.kind).toBe('normal');
-
-    advance(audio, 3000); // past the 3.05 s hand-over
-    expect(engine.getPending()).toBeNull();
-    expect(engine.currentSettings.pattern.beats[2]).toBe('accent');
-    const after = audio.sounded().find((c) => Math.abs(c.at - 4.55) < 1e-6);
-    expect(after?.kind).toBe('accent');
-  });
-
-  it('cancels a queued pattern when the draft reverts to the running one', async () => {
-    const audio = new FakeAudio();
-    const settings = createDefaultSettings();
-    const engine = new MetronomeEngine(audio, settings);
-    await engine.start();
-    advance(audio, 1000);
-
-    engine.setSettings({ ...settings, pattern: setBeat(settings.pattern, 2, 'accent') });
-    expect(engine.getPending()).not.toBeNull();
-
+    // There is no longer an audio node for the next beat to rewind.
     engine.setSettings(settings);
-    expect(engine.getPending()).toBeNull();
-    expect(engine.currentSettings.pattern.beats[2]).toBe('normal');
+    advance(audio, 250);
+    expect(audio.times()).toEqual([0.05, 0.8]);
+    expect(audio.kinds()).toEqual(['accent', 'normal']);
   });
 
-  it('pushes the transition beyond the reported visible steps', async () => {
-    const audio = new FakeAudio();
-    const engine = new MetronomeEngine(audio, createDefaultSettings());
-    await engine.start();
-    advance(audio, 1000);
-
-    engine.setDeferSteps(10);
-    engine.setSettings({ ...createDefaultSettings(), pattern: createPattern(3, 4) });
-    // lcm(4, 3) = 12; position + 10 + 2 rounds up to 24.
-    expect(engine.getPending()?.atStep).toBe(24);
-    engine.setDeferSteps(20);
-    expect(engine.getPending()?.atStep).toBe(24);
-    engine.setDeferSteps(30);
-    expect(engine.getPending()?.atStep).toBe(36);
-  });
-
-  it('moves a time-signature change to an off-screen common boundary', async () => {
+  it('applies a long odd meter and a new subdivision without waiting for a common loop', async () => {
     const audio = new FakeAudio();
     const settings = createDefaultSettings();
     const engine = new MetronomeEngine(audio, settings);
     await engine.start();
     advance(audio, 1000);
+
+    const beat = engine.getPosition()!;
+    const pattern = createPattern(11, 8, 7, 3);
+    engine.setSettings({ ...settings, pattern });
+    expect(engine.currentSettings.pattern).toBe(pattern);
+    expect(engine.getPosition()).toBeCloseTo(beat * 3, 10);
+    expect(engine.getPlayhead()).toMatchObject({ step: 3, beat: 1, subdivisionIndex: 0 });
+    expect(engine.loopDurationSeconds).toBeCloseTo(11 * 7 * 0.75);
+
+    advance(audio, 500);
+    expect(audio.times()).toEqual([0.05, 0.8, 1.05, 1.3, 1.55]);
+    expect(audio.kinds()).toEqual(['accent', 'normal', 'sub', 'sub', 'normal']);
+    expect(engine.getPlayhead()).toMatchObject({ step: 5, beat: 1, subdivisionIndex: 2 });
+    const position = engine.getPosition()!;
+    engine.setSettings(settings);
+    expect(engine.getPosition()).toBeCloseTo(position / 3, 10);
+    expect(engine.getPlayhead()).toMatchObject({ step: 1, beat: 1, subdivisionIndex: 0 });
+    advance(audio, 100);
+    expect(audio.times()).toEqual([0.05, 0.8, 1.05, 1.3, 1.55]);
+  });
+
+  it('keeps the next downbeat aligned after a 4/4 to 3/4 change', async () => {
+    const audio = new FakeAudio();
+    const settings = createDefaultSettings();
+    const engine = new MetronomeEngine(audio, settings);
+    await engine.start();
+    advance(audio, 2250);
 
     engine.setSettings({ ...settings, pattern: createPattern(3, 4) });
-    // lcm(4, 3) = 12, i.e. the hand-over happens at 9.05 s and the new 3/4
-    // loop starts there without resetting the step numbering.
-    expect(engine.getPending()?.atStep).toBe(12);
-    expect(engine.currentSettings.pattern.beatsPerBar).toBe(4);
+    expect(engine.getPlayhead()?.beat).toBe(2);
+    expect(audio.kinds()).toEqual(['accent', 'normal', 'normal', 'accent']);
+    advance(audio, 50);
+    expect(engine.getPlayhead()).toMatchObject({ step: 3, beat: 0, state: 'accent' });
+    expect(audio.times()).toEqual([0.05, 0.8, 1.55, 2.3]);
+  });
 
-    advance(audio, 8100);
-    expect(engine.currentSettings.pattern.beatsPerBar).toBe(3);
-    expect(engine.getPending()).toBeNull();
-    // Exactly one click lands on the hand-over beat.
-    expect(audio.times().filter((time) => Math.abs(time - 9.05) < 1e-6)).toHaveLength(1);
-    expect(engine.getPlayhead()?.step).toBe(12);
+  it('retains the initial lead-in across tempo and pattern changes', async () => {
+    const audio = new FakeAudio();
+    const settings = createDefaultSettings();
+    const engine = new MetronomeEngine(audio, settings);
+    await engine.start();
+    advance(audio, 25);
+    const pattern = setBeat(createPattern(6, 8, 2, 2), 0, 'normal');
+    engine.setSettings({ ...settings, pattern, bpm: 120 });
+    expect(engine.getPosition()).toBeCloseTo(-0.1);
+    expect(engine.getPlayhead()).toMatchObject({ step: 0, state: 'normal' });
+    advance(audio, 250);
+    expect(audio.times()).toEqual([0.05, 0.3]);
+    expect(audio.kinds()).toEqual(['normal', 'sub']);
+  });
+
+  it('never duplicates the current click when changing grids at a beat boundary', async () => {
+    const audio = new FakeAudio();
+    const settings = createDefaultSettings();
+    const engine = new MetronomeEngine(audio, settings);
+    await engine.start();
+    advance(audio, 800);
+    const before = audio.sounded()[1];
+
+    for (const subdivision of [2, 4, 1, 3] as const) {
+      engine.setSettings({ ...settings, pattern: createPattern(7, 8, 1, subdivision), bpm: 200 });
+      expect(engine.getPosition()).toBeCloseTo(subdivision, 10);
+    }
+    advance(audio, 50);
+    expect(audio.sounded()[1]).toBe(before);
+    expect(audio.times()).toEqual([0.05, 0.8, 0.9]);
+    expect(audio.kinds()).toEqual(['accent', 'normal', 'sub']);
+  });
+
+  it('does not drop a due click when a setting edit precedes a delayed timer', async () => {
+    const audio = new FakeAudio();
+    const settings = createDefaultSettings();
+    const engine = new MetronomeEngine(audio, settings);
+    await engine.start();
+    audio.nowValue = 0.801; // delayed timer has not scheduled beat two yet
+    engine.setSettings({ ...settings, bpm: 120 });
+    expect(audio.times()).toEqual([0.05, 0.8]);
+    advance(audio, 500);
+    expect(audio.times()).toEqual([0.05, 0.8, 1.3]);
+  });
+
+  it('keeps multiple queued subdivisions in sync through a fast mute/unmute', async () => {
+    const audio = new FakeAudio();
+    const settings = { ...createDefaultSettings(), bpm: 300, pattern: createPattern(4, 4, 1, 4) };
+    const engine = new MetronomeEngine(audio, settings);
+    await engine.start();
+    advance(audio, 225);
+    expect(audio.times()).toEqual([0.05, 0.1, 0.15, 0.2, 0.25, 0.3]);
+    engine.setSettings({ ...settings, pattern: setBeat(settings.pattern, 1, 'skip') });
+    advance(audio, 50);
+    expect(audio.times()).toEqual([0.05, 0.1, 0.15, 0.2]);
+    expect(engine.getPlayhead()?.state).toBe('skip');
+    engine.setSettings(settings);
+    advance(audio, 50);
+    expect(audio.times()).toEqual([0.05, 0.1, 0.15, 0.2, 0.3, 0.35, 0.4]);
+  });
+
+  it('leaves visual speed and gain edits out of the audio scheduler', async () => {
+    const audio = new FakeAudio();
+    const settings = createDefaultSettings();
+    const engine = new MetronomeEngine(audio, settings);
+    await engine.start();
+    advance(audio, 725);
+    engine.setSettings({ ...settings, volume: 0.2, noteSpeed: 'fastest' });
+    expect(audio.volume).toBe(0.2);
+    expect(audio.clicks).toHaveLength(2);
+    expect(audio.times()).toEqual([0.05, 0.8]);
   });
 
   it('applies a structural change immediately while stopped', () => {

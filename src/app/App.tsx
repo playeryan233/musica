@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { createBrowserRouter, Link, Outlet, RouterProvider, useLocation } from 'react-router-dom';
 import { HomePage } from '../pages/HomePage';
-import { ClickNotes } from '../shared/ClickNotes';
+import { MusicTheme } from '../features/ambience/MusicTheme';
 import { SiteHeader } from '../shared/SiteHeader';
 import { destinationFor, destinations } from './destinations';
 
@@ -26,15 +26,13 @@ function Layout() {
     window.scrollTo(0, 0);
   }, [pathname, city]);
 
-  return (
-    <>
-      {city && !music && <SiteHeader />}
-      <Suspense fallback={<main className="page page-centered orbit-dark" role="status">正在加载…</main>}>
-        <Outlet />
-      </Suspense>
-      {music && <ClickNotes />}
-    </>
+  const page = (
+    <Suspense fallback={<main className="page page-centered orbit-dark" role="status">正在加载…</main>}>
+      <Outlet />
+    </Suspense>
   );
+  if (music) return <MusicTheme>{page}</MusicTheme>;
+  return <>{city && <SiteHeader />}{page}</>;
 }
 
 const router = createBrowserRouter(

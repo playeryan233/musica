@@ -258,9 +258,9 @@ function layoutGroup(group: PhraseGroup, geo: Geometry): NoteRender[] {
   });
 }
 
-/** Each pitch moves a little farther along the studio's cyan-to-violet scale. */
+/** Match the room's live palette while preserving a pitch-specific colour. */
 function colorForPitch(pitch: number): string {
-  return `hsl(${175 + (pitch + 4) * 10} 100% 75%)`;
+  return `color-mix(in srgb, var(--accent), var(--music-glint) ${(pitch + 4) * 12.5}%)`;
 }
 
 interface StaffNoteProps {
@@ -404,6 +404,7 @@ export function ScrollingStaff() {
     };
 
     const spawnBurst = (x: number, y: number, color: string) => {
+      if (stage.closest('[data-particles="off"]')) return;
       const burst = document.createElement('div');
       burst.className = 'home-staff-burst';
       burst.style.left = `${x}px`;

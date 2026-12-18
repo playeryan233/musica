@@ -1,53 +1,6 @@
-import { useEffect, useState } from 'react';
+import { BpmInput } from '../../shared/BpmInput';
 import { usePractice } from './PracticeProvider';
 import { BPM_MAX, BPM_MIN } from './types';
-
-function BpmInput({ onChange }: { onChange: (bpm: number) => void }) {
-  const { state } = usePractice();
-  const [text, setText] = useState(String(state.bpm));
-
-  useEffect(() => {
-    setText(String(state.bpm));
-  }, [state.bpm]);
-
-  const commit = () => {
-    const n = Number(text);
-    if (!Number.isFinite(n) || text.trim() === '') {
-      setText(String(state.bpm));
-      return;
-    }
-    const clamped = Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(n)));
-    onChange(clamped);
-    setText(String(clamped));
-  };
-
-  return (
-    <label className="bpm-control">
-      <span className="bpm-symbol" aria-hidden="true">
-        ♩
-      </span>
-      <input
-        className="bpm-input"
-        type="number"
-        min={BPM_MIN}
-        max={BPM_MAX}
-        step={1}
-        value={text}
-        inputMode="numeric"
-        aria-label="BPM（每分钟四分音符数）"
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            commit();
-          }
-        }}
-      />
-      <span className="bpm-unit">BPM</span>
-    </label>
-  );
-}
 
 export function PracticeControls({ onBpmChange }: { onBpmChange: (bpm: number) => void }) {
   const { state, togglePlay, stop, setMetronomeEnabled, setMetronomeVolume } = usePractice();
@@ -75,7 +28,18 @@ export function PracticeControls({ onBpmChange }: { onBpmChange: (bpm: number) =
         回到开头
       </button>
 
-      <BpmInput onChange={onBpmChange} />
+      <label className="bpm-control">
+        <span className="bpm-symbol" aria-hidden="true">♩</span>
+        <BpmInput
+          className="bpm-input"
+          bpm={state.bpm}
+          min={BPM_MIN}
+          max={BPM_MAX}
+          label="BPM（每分钟四分音符数）"
+          onChange={onBpmChange}
+        />
+        <span className="bpm-unit">BPM</span>
+      </label>
 
       <div className="practice-controls-spacer" />
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ScoreView, SongMetadata } from '../songs/types';
 import { buildTimeline } from '../practice/TimelineBuilder';
 import { HighlightController } from '../practice/HighlightController';
@@ -6,6 +6,7 @@ import { ScrollController } from '../practice/ScrollController';
 import type { PracticeTransport } from '../practice/PracticeTransport';
 import type { PracticeTimeline, ScoreStatus } from '../practice/types';
 import { AlphaTabAdapter } from './AlphaTabAdapter';
+import type { Rect } from './types';
 
 interface ScoreViewerProps {
   song: SongMetadata;
@@ -19,6 +20,20 @@ interface ScoreViewerProps {
   onScoreStatus: (status: ScoreStatus, error?: string | null) => void;
   onManualScroll: () => void;
   onResumeFollow: () => void;
+}
+
+function addSparks(overlay: HTMLElement) {
+  if (overlay.closest('[data-particles="off"]')) return;
+  for (let i = 0; i < 6; i++) {
+    const spark = document.createElement('span');
+    spark.className = 'score-spark';
+    spark.style.left = `${8 + 16 * i}%`;
+    spark.style.top = '0';
+    spark.style.setProperty('--dx', `${(Math.random() - 0.5) * 22}px`);
+    spark.style.setProperty('--dy', `${-12 - Math.random() * 22}px`);
+    spark.style.setProperty('--delay', `${Math.round(Math.random() * 60)}ms`);
+    overlay.appendChild(spark);
+  }
 }
 
 export function ScoreViewer({
@@ -37,130 +52,119 @@ export function ScoreViewer({
   const stageRef = useRef<HTMLDivElement>(null);
   const alphaTabRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
-
   const adapterRef = useRef<AlphaTabAdapter | null>(null);
-  const highlightRef = useRef<HighlightController | null>(null);
   const scrollRef = useRef<ScrollController | null>(null);
-  const offsetRef = useRef({ x: 0, y: 0 });
-  const currentBarRef = useRef(0);
+  const rectRef = useRef<Rect | null>(null);
   const loadedRef = useRef(false);
-
-  const viewRef = useRef(view);
-  const zoomRef = useRef(zoom);
+  const display = useRef({ view, zoom });
   const onManualScrollRef = useRef(onManualScroll);
-  useEffect(() => {
-    viewRef.current = view;
-    zoomRef.current = zoom;
+  useLayoutEffect(() => {
     onManualScrollRef.current = onManualScroll;
-  });
+  }, [onManualScroll]);
 
-  const computeOffset = useCallback(() => {
-    const canvas = alphaTabRef.current?.querySelector('canvas');
-    const stage = stageRef.current;
-    if (!canvas || !stage) {
-      offsetRef.current = { x: 0, y: 0 };
-      return;
-    }
-    const s = stage.getBoundingClientRect();
-    const c = canvas.getBoundingClientRect();
-    offsetRef.current = { x: c.left - s.left, y: c.top - s.top };
-  }, []);
+  useLayoutEffect(() => {
+    display.current = { view, zoom };
+    if (loadedRef.current) adapterRef.current?.setDisplay(view, zoom);
+  }, [view, zoom]);
 
-  const applyBar = useCallback((index: number) => {
-    currentBarRef.current = index;
-    const adapter = adapterRef.current;
-    const rect = adapter?.getBarRect(index) ?? null;
-    if (rect) {
-      const o = offsetRef.current;
-      const r = { x: rect.x + o.x, y: rect.y + o.y, width: rect.width, height: rect.height };
-      highlightRef.current?.show(r);
-      scrollRef.current?.follow(r);
-    } else {
-      highlightRef.current?.clear();
-    }
-  }, []);
-
-  // Mount once: create adapter + controllers, subscribe, observe resize.
   useEffect(() => {
+    const stage = stageRef.current!;
+    const overlay = overlayRef.current!;
+    const viewport = viewportRef.current!;
     const adapter = new AlphaTabAdapter(alphaTabRef.current!);
-    const highlight = new HighlightController(overlayRef.current!);
-    const scroll = new ScrollController(viewportRef.current!, {
+    const highlight = new HighlightController(overlay);
+    const scroll = new ScrollController(viewport, {
       onManualScroll: () => onManualScrollRef.current(),
     });
     adapterRef.current = adapter;
-    highlightRef.current = highlight;
     scrollRef.current = scroll;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let bar = 0;
+    let movement: Animation | undefined;
+    let reflow: Animation | undefined;
+    let startScale = 1;
+    let cleanup: number | undefined;
+    const clearSparks = () => {
+      window.clearTimeout(cleanup);
+      overlay.replaceChildren();
+    };
 
+    // alphaTab renders directly into the stage's top-left corner. Read its
+    // layout coordinates, never the on-screen box of an in-flight animation.
     const offLayout = adapter.onLayoutChanged(() => {
-      computeOffset();
-      applyBar(currentBarRef.current);
+      const rect = adapter.getBarRect(bar);
+      if (!rect) return;
+      const previous = rectRef.current;
+      rectRef.current = rect;
+      movement?.cancel();
+      // Continue from the visible scale if another zoom interrupted the easing.
+      const progress = reflow?.effect?.getComputedTiming().progress ?? 1;
+      const visibleScale = startScale + (1 - startScale) * progress;
+      reflow?.cancel();
+      highlight.show(rect);
+      scroll.relayout(previous, rect);
+      if (!previous || motion.matches || !stage.animate) return;
+
+      // A very short scale from the previous engraving size keeps the current
+      // measure stationary. A line wrap should never pan across other notes.
+      startScale = Math.min(1.18, Math.max(0.82, visibleScale * previous.height / rect.height));
+      if (Math.abs(startScale - 1) < 0.001) return;
+      const origin = `${rect.x}px ${rect.y + rect.height / 2}px`;
+      reflow = stage.animate(
+        [
+          { transformOrigin: origin, transform: `scale(${startScale})` },
+          { transformOrigin: origin, transform: 'scale(1)' },
+        ],
+        { duration: 145, easing: 'ease-out' },
+      );
     });
-    const offBar = transport.barChange.on((index) => applyBar(index));
-    // 回到开头 drops the transport to `stopped`; the score itself has to go
-    // back to the top too, otherwise the overlay keeps showing bar 1 while the
-    // viewport stays scrolled down.
+
+    const offBar = transport.barChange.on((index) => {
+      bar = index;
+      const previous = rectRef.current;
+      const rect = adapter.getBarRect(index);
+      if (!rect) return;
+      rectRef.current = rect;
+      movement?.cancel();
+      clearSparks();
+      highlight.show(rect);
+      scroll.follow(rect);
+      if (transport.currentStatus !== 'playing' || motion.matches || !overlay.animate) return;
+
+      if (previous && previous.y === rect.y && previous.x !== rect.x) {
+        movement = overlay.animate(
+          [
+            { transform: `translate(${previous.x}px, ${previous.y}px)`, width: `${previous.width}px` },
+            { transform: overlay.style.transform, width: overlay.style.width },
+          ],
+          { duration: 130, easing: 'ease-out' },
+        );
+      } else {
+        movement = overlay.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 120 });
+      }
+      addSparks(overlay);
+      cleanup = window.setTimeout(clearSparks, 700);
+    });
     const offStatus = transport.statusChange.on((next) => {
+      if (next !== 'playing') {
+        movement?.cancel();
+        clearSparks();
+      }
       if (next === 'stopped') scroll.reset();
     });
 
-    // Coalesce ResizeObserver bursts into at most one re-render per frame and
-    // skip it entirely when the stage size did not actually change. Without
-    // this, every observation triggers an alphaTab layout pass (and each pass
-    // can observe again), which shows up as jitter while scrolling the page.
-    let rafId = 0;
-    let lastWidth = 0;
-    let lastHeight = 0;
-    const ro = new ResizeObserver(() => {
-      const stage = stageRef.current;
-      if (!stage) return;
-      const width = stage.clientWidth;
-      const height = stage.clientHeight;
-      if (width === lastWidth && height === lastHeight) return;
-      lastWidth = width;
-      lastHeight = height;
-      if (rafId !== 0) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        // `load()` renders the first layout at the size current at that moment,
-        // so resizing before a score exists needs no extra render.
-        if (adapter.hasScore) adapter.resizeRender();
-      });
-    });
-    if (stageRef.current) ro.observe(stageRef.current);
+    // The alphaTab API observes container width and coalesces worker resizes.
+    // Following the active bar after a height-only resize needs no new layout.
+    const ro = new ResizeObserver(() => scroll.follow(rectRef.current));
+    ro.observe(viewport);
 
-    return () => {
-      offLayout();
-      offBar();
-      offStatus();
-      ro.disconnect();
-      if (rafId !== 0) cancelAnimationFrame(rafId);
-      scroll.dispose();
-      highlight.clear();
-      adapter.destroy();
-      adapterRef.current = null;
-      highlightRef.current = null;
-      scrollRef.current = null;
-      loadedRef.current = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Load the score once per song, then apply the current view/zoom.
-  useEffect(() => {
-    const adapter = adapterRef.current;
-    if (!adapter) return;
-    let cancelled = false;
     const ac = new AbortController();
-    loadedRef.current = false;
     onScoreStatus('loading');
-
     adapter
-      .load(song, viewRef.current, zoomRef.current, ac.signal)
-      .then(async () => {
-        if (cancelled) return;
-        // Finalize view/zoom in case settings changed while loading.
-        await adapter.setView(viewRef.current);
-        await adapter.setZoom(zoomRef.current);
+      .load(song, display.current.view, display.current.zoom, ac.signal)
+      .then(() => {
+        if (ac.signal.aborted) return;
+        adapter.setDisplay(display.current.view, display.current.zoom);
         const source = adapter.getTimelineSource();
         if (!source) {
           onScoreStatus('error', '无法解析音乐时间轴');
@@ -170,30 +174,32 @@ export function ScoreViewer({
         onTimeline(buildTimeline(source));
       })
       .catch((e: unknown) => {
-        if (cancelled) return;
-        const msg = e instanceof Error ? e.message : '曲谱加载失败';
-        onScoreStatus('error', msg);
+        if (!ac.signal.aborted) onScoreStatus('error', e instanceof Error ? e.message : '曲谱加载失败');
       });
 
     return () => {
-      cancelled = true;
       ac.abort();
+      offLayout();
+      offBar();
+      offStatus();
+      ro.disconnect();
+      reflow?.cancel();
+      movement?.cancel();
+      clearSparks();
+      scroll.dispose();
+      highlight.clear();
+      adapter.destroy();
+      adapterRef.current = null;
+      scrollRef.current = null;
+      rectRef.current = null;
+      loadedRef.current = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [song.id]);
-
-  useEffect(() => {
-    if (loadedRef.current) void adapterRef.current?.setView(view);
-  }, [view]);
-
-  useEffect(() => {
-    if (loadedRef.current) void adapterRef.current?.setZoom(zoom);
-  }, [zoom]);
+  }, [song, transport, onTimeline, onScoreStatus]);
 
   useEffect(() => {
     scrollRef.current?.setAutoFollow(autoFollow);
-    if (autoFollow) applyBar(currentBarRef.current);
-  }, [autoFollow, applyBar]);
+    if (autoFollow) scrollRef.current?.follow(rectRef.current);
+  }, [autoFollow]);
 
   return (
     <div className="score-viewport" ref={viewportRef}>

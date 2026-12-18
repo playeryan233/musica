@@ -22,8 +22,7 @@ interface ScrollPickerProps<T extends string | number> {
   fit?: boolean;
 }
 
-const SETTLE_MS = 140;
-const PROGRAMMATIC_MS = 500;
+const SETTLE_MS = 55;
 
 /**
  * A horizontal, snap-scrolling option picker. Swiping, the mouse wheel or a
@@ -42,7 +41,6 @@ export function ScrollPicker<T extends string | number>({
   const stripRef = useRef<HTMLDivElement>(null);
   const programmatic = useRef(false);
   const settleTimer = useRef<number | undefined>(undefined);
-  const flagTimer = useRef<number | undefined>(undefined);
   const mounted = useRef(false);
 
   const index = Math.max(
@@ -56,23 +54,21 @@ export function ScrollPicker<T extends string | number>({
     if (!strip || !item) return;
     const left = item.offsetLeft - (strip.clientWidth - item.offsetWidth) / 2;
     programmatic.current = true;
-    window.clearTimeout(flagTimer.current);
+    window.clearTimeout(settleTimer.current);
     strip.scrollTo({ left, behavior });
-    flagTimer.current = window.setTimeout(() => {
-      programmatic.current = false;
-    }, PROGRAMMATIC_MS);
   }, []);
 
   // Keep the active option centred, both on mount and when the value changes
   // from outside (keyboard arrows, a click on another option, restored prefs).
   useEffect(() => {
     if (fit) return;
-    scrollToIndex(index, mounted.current ? 'smooth' : 'auto');
+    const smooth = mounted.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scrollToIndex(index, smooth ? 'smooth' : 'instant');
     mounted.current = true;
   }, [index, scrollToIndex, fit]);
 
   const handleScroll = () => {
-    if (programmatic.current) return;
+    if (fit || programmatic.current) return;
     window.clearTimeout(settleTimer.current);
     settleTimer.current = window.setTimeout(() => {
       const strip = stripRef.current;
@@ -98,16 +94,24 @@ export function ScrollPicker<T extends string | number>({
   // page would scroll while the pointer is over the strip.
   useEffect(() => {
     const strip = stripRef.current;
-    if (!strip) return;
+    if (!strip || fit) return;
+    // A new gesture takes priority even if the previous click is still centring.
+    const takeControl = () => { programmatic.current = false; };
     const onWheel = (event: WheelEvent) => {
+      takeControl();
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
       if (strip.scrollWidth <= strip.clientWidth) return;
       event.preventDefault();
       strip.scrollLeft += event.deltaY;
     };
+    strip.addEventListener('pointerdown', takeControl);
     strip.addEventListener('wheel', onWheel, { passive: false });
-    return () => strip.removeEventListener('wheel', onWheel);
-  }, []);
+    return () => {
+      strip.removeEventListener('pointerdown', takeControl);
+      strip.removeEventListener('wheel', onWheel);
+      window.clearTimeout(settleTimer.current);
+    };
+  }, [fit]);
 
   const select = (target: number) => {
     const clamped = Math.min(options.length - 1, Math.max(0, target));
@@ -147,10 +151,7 @@ export function ScrollPicker<T extends string | number>({
             type="button"
             className={`picker-item${option.value === value ? ' is-active' : ''}`}
             aria-pressed={option.value === value}
-            onClick={() => {
-              onChange(option.value);
-              scrollToIndex(optionIndex, 'smooth');
-            }}
+            onClick={() => select(optionIndex)}
           >
             {option.label}
           </button>

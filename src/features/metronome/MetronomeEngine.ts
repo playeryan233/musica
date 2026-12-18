@@ -1,11 +1,10 @@
 import type {
   MetronomeAudio,
-  MetronomePattern,
   MetronomeSettings,
   Playhead,
   ScheduledClick,
 } from './types';
-import { clickKindAtStep, stepCount, stepSeconds } from './pattern';
+import { clickKindAtStep, loopDurationSeconds, stepCount } from './pattern';
 
 export interface MetronomeEngineOptions {
   /** How far ahead clicks are scheduled, in seconds. */
@@ -25,10 +24,12 @@ const DEFAULT_OPTIONS: Required<MetronomeEngineOptions> = {
   lateToleranceSeconds: 0.005,
 };
 
+// Round-off at a grid boundary must not turn a sounded click into a future one.
+const CLOCK_EPSILON = 1e-9;
+
 /**
- * Looping metronome scheduler. It owns the playhead mapping (audio time ->
- * musical step) and a look-ahead click queue; it knows nothing about React,
- * the DOM or the score viewer, and the audio layer is injected.
+ * The audio clock advances in beats. Subdivisions only change the number of
+ * steps per beat, so switching grids never resets the current beat's phase.
  */
 export class MetronomeEngine {
   private settings: MetronomeSettings;
@@ -37,20 +38,9 @@ export class MetronomeEngine {
   private timer: ReturnType<typeof setInterval> | null = null;
   private session = 0;
   private anchorAudio = 0;
-  private anchorStep = 0;
+  private anchorBeat = 0;
   private nextStep = 0;
-  private stepSecondsValue = 0.5;
-  private loopSteps = 1;
-  private scheduled = new Map<number, ScheduledClick>();
-  /**
-   * A pattern change that waits until the new pattern is still outside the
-   * visible staff (a loop boundary far enough ahead). When those notes reach
-   * the beat line the audio switches, so the user never sees the current view
-   * change.
-   */
-  private pending: { settings: MetronomeSettings; atStep: number; lcm: number } | null = null;
-  /** How many steps ahead must stay untouched (the visible window). */
-  private deferSteps = 0;
+  private scheduled = new Set<ScheduledClick>();
 
   constructor(
     private audio: MetronomeAudio,
@@ -61,7 +51,6 @@ export class MetronomeEngine {
     this.options = { ...DEFAULT_OPTIONS, ...options };
     this.audio.setVolume(settings.volume);
     this.audio.setTimbre(settings.timbre);
-    this.applyTempo();
   }
 
   get currentSettings(): MetronomeSettings {
@@ -72,9 +61,8 @@ export class MetronomeEngine {
     return this.playing;
   }
 
-  /** Total length of one loop, in seconds. */
   get loopDurationSeconds(): number {
-    return this.loopSteps * this.stepSecondsValue;
+    return loopDurationSeconds(this.settings.bpm, this.settings.pattern);
   }
 
   async start(settings: MetronomeSettings = this.settings): Promise<void> {
@@ -87,19 +75,19 @@ export class MetronomeEngine {
 
     this.playing = true;
     this.nextStep = 0;
-    this.anchorStep = 0;
+    this.anchorBeat = 0;
     this.anchorAudio = this.audio.now() + this.options.startLeadSeconds;
-    this.applyTempo();
-    this.startTimer();
+    this.timer = setInterval(this.check, this.options.checkIntervalMs);
     this.check();
   }
 
   stop(): void {
     this.session++;
     this.playing = false;
-    this.pending = null;
-    this.clearTimer();
-    this.cancelAll();
+    if (this.timer !== null) clearInterval(this.timer);
+    this.timer = null;
+    for (const click of this.scheduled) click.cancel();
+    this.scheduled.clear();
     this.nextStep = 0;
   }
 
@@ -107,94 +95,42 @@ export class MetronomeEngine {
     this.stop();
   }
 
-  /**
-   * Apply new settings without interrupting playback when possible:
-   * - volume changes only touch the master gain;
-   * - accent/skip edits are picked up by the next scheduled click;
-   * - BPM changes take effect from the next not-yet-sounded step;
-   * - pattern changes (time signature, bars, subdivision, beat unit) are held
-   *   back until the next loop start, so the staff can scroll the new pattern
-   *   in at a musical boundary instead of being replaced mid-phrase.
-   */
   setSettings(next: MetronomeSettings): void {
     const prev = this.settings;
-
     if (next.volume !== prev.volume) this.audio.setVolume(next.volume);
-    // A new timbre only affects clicks scheduled from now on; already queued
-    // clicks keep their recipe, which is at most one look-ahead window of lag.
-    if (next.timbre !== prev.timbre) this.audio.setTimbre(next.timbre);
 
-    if (!this.playing) {
+    const newTempo = next.bpm !== prev.bpm;
+    const newTimbre = next.timbre !== prev.timbre;
+    const needsReschedule = newTempo || newTimbre || next.pattern !== prev.pattern;
+    if (!this.playing || !needsReschedule) {
+      if (newTimbre) this.audio.setTimbre(next.timbre);
       this.settings = next;
-      this.pending = null;
-      this.applyTempo();
       return;
     }
 
-    const patternChanged = !samePattern(next.pattern, prev.pattern);
-    if (!patternChanged) {
-      // The draft now matches what is playing (e.g. the user reverted an
-      // edit), so any queued transition is obsolete.
-      this.settings = next;
-      this.pending = null;
-      if (next.bpm !== prev.bpm) this.reanchor(next.bpm);
-      return;
-    }
-
-    // Queue the pattern for a boundary that is still off screen. Never move an
-    // existing transition earlier: edits made while it is pending are folded
-    // into the same off-screen hand-over.
-    const oldLoop = this.loopSteps;
-    const newLoop = Math.max(1, stepCount(next.pattern));
-    const lcm = Math.round((oldLoop * newLoop) / gcd(oldLoop, newLoop));
-    const position = this.getPosition() ?? 0;
-    const candidate = this.alignTransition(position + this.deferSteps + 2, lcm);
-    const atStep =
-      this.pending && this.pending.atStep >= candidate
-        ? this.alignTransition(this.pending.atStep, lcm)
-        : candidate;
-    this.pending = { settings: next, atStep, lcm };
-
-    // Keep the running pattern; only the pattern-independent fields change now.
-    this.settings = {
-      ...this.settings,
-      bpm: next.bpm,
-      volume: next.volume,
-      timbre: next.timbre,
-      noteSpeed: next.noteSpeed,
-    };
-    if (next.bpm !== prev.bpm) this.reanchor(next.bpm);
-  }
-
-  /** Tell the engine how many upcoming steps are visible on screen. */
-  setDeferSteps(steps: number): void {
-    this.deferSteps = Math.max(0, Math.round(steps));
-    if (!this.playing || !this.pending) return;
-    const position = this.getPosition() ?? 0;
-    const next = this.alignTransition(position + this.deferSteps + 2, this.pending.lcm);
-    if (next > this.pending.atStep) this.pending.atStep = next;
-  }
-
-  /** The queued pattern and the step at which it takes over, if any. */
-  getPending(): { settings: MetronomeSettings; atStep: number } | null {
-    return this.pending;
-  }
-
-  private alignTransition(minStep: number, lcm: number): number {
-    const step = Math.max(1, Math.ceil(minStep), this.nextStep + 1);
-    return Math.ceil(step / lcm) * lcm;
-  }
-
-  /** Re-anchor at the next unscheduled step, keeping the music position. */
-  private reanchor(bpm: number): void {
     const now = this.audio.now();
-    const boundary = this.rewindToFuture(now);
-    const boundaryTime = this.timeOfStep(boundary);
+    const boundary = now + CLOCK_EPSILON;
+    // Finish the previous grid through this instant, even when a control
+    // event runs just ahead of a delayed scheduler tick.
+    this.scheduleThrough(now, boundary);
+    for (const click of this.scheduled) {
+      if (click.at > boundary) {
+        click.cancel();
+        this.scheduled.delete(click);
+      }
+    }
 
-    this.nextStep = boundary;
-    this.anchorStep = boundary;
-    this.anchorAudio = boundaryTime;
-    this.stepSecondsValue = stepSeconds(bpm, this.settings.pattern);
+    // Preserve the start lead-in. After beat zero, change only the clock's
+    // slope, keeping the exact fractional beat at the moment of the edit.
+    if (newTempo && now >= this.anchorAudio) {
+      this.anchorBeat = this.beatAt(now);
+      this.anchorAudio = now;
+    }
+    if (newTimbre) this.audio.setTimbre(next.timbre);
+    this.settings = next;
+    // A previously muted beat may now sound. Recompute the first future
+    // step from time, since muted steps left no scheduled audio to rewind.
+    this.nextStep = Math.max(0, Math.floor(this.stepAt(boundary)) + 1);
     this.check();
   }
 
@@ -202,12 +138,8 @@ export class MetronomeEngine {
   getPlayhead(now: number = this.audio.now()): Playhead | null {
     if (!this.playing) return null;
 
-    const elapsed = now - this.anchorAudio;
-    const step =
-      elapsed < 0
-        ? this.anchorStep
-        : this.anchorStep + Math.floor(elapsed / this.stepSecondsValue + 1e-9);
-    const loopStep = ((step % this.loopSteps) + this.loopSteps) % this.loopSteps;
+    const step = Math.max(0, Math.floor(this.stepAt(now + CLOCK_EPSILON)));
+    const loopStep = step % stepCount(this.settings.pattern);
     const { beatsPerBar, subdivision, beats } = this.settings.pattern;
     const beatIndex = Math.floor(loopStep / subdivision);
     const beat = beatIndex % beatsPerBar;
@@ -225,135 +157,46 @@ export class MetronomeEngine {
     };
   }
 
-  /**
-   * Fractional absolute step at the given time, for smooth visual tracking.
-   * Step 0 is the first click; the value is negative during the start lead-in.
-   * Null while stopped.
-   */
+  /** Fractional position on the current grid. Negative during the start lead-in. */
   getPosition(now: number = this.audio.now()): number | null {
-    if (!this.playing) return null;
-    return this.anchorStep + (now - this.anchorAudio) / this.stepSecondsValue;
+    return this.playing ? this.stepAt(now) : null;
   }
 
-  private applyTempo(): void {
-    this.stepSecondsValue = stepSeconds(this.settings.bpm, this.settings.pattern);
-    this.loopSteps = Math.max(1, stepCount(this.settings.pattern));
+  private beatAt(now: number): number {
+    return this.anchorBeat + (now - this.anchorAudio) * this.settings.bpm / 60;
+  }
+
+  private stepAt(now: number): number {
+    return this.beatAt(now) * this.settings.pattern.subdivision;
   }
 
   private timeOfStep(step: number): number {
-    return this.anchorAudio + (step - this.anchorStep) * this.stepSecondsValue;
-  }
-
-  private startTimer(): void {
-    if (this.timer !== null) return;
-    this.timer = setInterval(this.check, this.options.checkIntervalMs);
-  }
-
-  private clearTimer(): void {
-    if (this.timer === null) return;
-    clearInterval(this.timer);
-    this.timer = null;
+    const beat = step / this.settings.pattern.subdivision;
+    return this.anchorAudio + (beat - this.anchorBeat) * 60 / this.settings.bpm;
   }
 
   private check = (): void => {
     if (!this.playing) return;
-
     const now = this.audio.now();
-    const horizon = now + this.options.lookAheadSeconds;
-
-    // Bounded loop: even at 300 BPM with 4 subdivisions this schedules at most
-    // a handful of clicks per wake-up.
-    for (let guard = 0; guard < 1024; guard++) {
-      // The pending pattern takes over exactly at its precomputed step, before
-      // that step is scheduled. The new pattern is already visible off screen.
-      if (this.pending && this.nextStep >= this.pending.atStep) {
-        this.applyPending();
-      }
-
-      const at = this.timeOfStep(this.nextStep);
-      if (at > horizon) return;
-
-      if (at < now - this.options.lateToleranceSeconds) {
-        // The main thread was busy; drop the beat instead of catching up.
-        this.nextStep++;
-        continue;
-      }
-
-      this.scheduleStep(this.nextStep, at);
-      this.nextStep++;
-    }
+    this.scheduleThrough(now, now + this.options.lookAheadSeconds);
   };
 
-  private applyPending(): void {
-    const pending = this.pending;
-    if (!pending) return;
-    // Keep the absolute step numbering: the transition is a multiple of both
-    // loops, so the new pattern starts on its own step 0 without resetting the
-    // staff coordinates. Re-anchor the clock at the transition time so the new
-    // step duration takes over without a jump.
-    const at = this.timeOfStep(pending.atStep);
-    this.pending = null;
-    this.settings = pending.settings;
-    this.applyTempo();
-    this.anchorAudio = at;
-    this.anchorStep = pending.atStep;
-    this.nextStep = pending.atStep;
-  }
-
-  private scheduleStep(step: number, at: number): void {
-    const loopStep = ((step % this.loopSteps) + this.loopSteps) % this.loopSteps;
-    const kind = clickKindAtStep(this.settings.pattern, loopStep);
-    if (!kind) return; // skipped beat: the playhead still advances
-
-    const click = this.audio.play(at, kind);
-    if (!click) return;
-
-    this.scheduled.set(step, click);
-    click.onEnd(() => {
-      if (this.scheduled.get(step) === click) this.scheduled.delete(step);
-    });
-  }
-
-  /** Cancel every future click and return the earliest step that was rewound. */
-  private rewindToFuture(now: number): number {
-    let boundary = this.nextStep;
-    for (const [step, click] of this.scheduled) {
-      if (click.at > now + 0.0005) {
-        click.cancel();
-        this.scheduled.delete(step);
-        if (step < boundary) boundary = step;
-      }
+  private scheduleThrough(now: number, horizon: number): void {
+    // A suspended tab may have missed many loops. Skip straight to the
+    // first playable step instead of iterating through missed clicks.
+    const first = Math.ceil(this.stepAt(now - this.options.lateToleranceSeconds - CLOCK_EPSILON));
+    const last = Math.floor(this.stepAt(horizon));
+    this.nextStep = Math.max(this.nextStep, first);
+    const pattern = this.settings.pattern;
+    const length = stepCount(pattern);
+    while (this.nextStep <= last) {
+      const step = this.nextStep++;
+      const kind = clickKindAtStep(pattern, step % length);
+      if (!kind) continue;
+      const click = this.audio.play(this.timeOfStep(step), kind);
+      if (!click) continue;
+      this.scheduled.add(click);
+      click.onEnd(() => this.scheduled.delete(click));
     }
-    return boundary;
   }
-
-  private cancelAll(): void {
-    for (const click of [...this.scheduled.values()]) click.cancel();
-    this.scheduled.clear();
-  }
-
-}
-
-function gcd(a: number, b: number): number {
-  let x = Math.abs(a);
-  let y = Math.abs(b);
-  while (y) {
-    const t = x % y;
-    x = y;
-    y = t;
-  }
-  return x || 1;
-}
-
-function samePattern(a: MetronomePattern, b: MetronomePattern): boolean {
-  if (
-    a.beatsPerBar !== b.beatsPerBar ||
-    a.beatUnit !== b.beatUnit ||
-    a.bars !== b.bars ||
-    a.subdivision !== b.subdivision ||
-    a.beats.length !== b.beats.length
-  ) {
-    return false;
-  }
-  return a.beats.every((state, index) => state === b.beats[index]);
 }
