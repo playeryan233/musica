@@ -79,16 +79,23 @@ test('不完整翻牌不能开始计算，补齐三张后才进入翻牌阶段',
 
 test('高级场支持窄范围，并让弃牌玩家消耗牌但不参与胜负', async ({ page }) => {
   await page.goto('/poker/advanced');
+  const calculate = button(page, '计算高级场胜率');
+  await expect(calculate).toBeVisible();
+  await expect(calculate).toBeDisabled();
   await selectCards(page, '黑桃A', '黑桃K', '黑桃Q', '黑桃J', '黑桃10');
   const seat = page.locator('.advanced-seat').first();
-  await seat.getByLabel('设定').selectOption('narrow');
-  await seat.getByLabel('第一张点数范围').fill('2');
-  await seat.getByLabel('第二张点数范围').fill('3');
-  await seat.getByLabel('第一张花色').selectOption('c');
-  await seat.getByLabel('第二张花色').selectOption('d');
-  await seat.getByLabel('状态').selectOption('folded');
-  await expect(seat.getByText('已离场，仍占牌')).toBeVisible();
-  await button(page, '计算高级场胜率').click();
+  await seat.getByRole('button', { name: '编辑对手 1' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('范围类型').selectOption('narrow');
+  await dialog.getByLabel('第一张点数范围').fill('2');
+  await dialog.getByLabel('第二张点数范围').fill('3');
+  await dialog.getByLabel('第一张花色').selectOption('c');
+  await dialog.getByLabel('第二张花色').selectOption('d');
+  await dialog.getByLabel('状态').selectOption('folded');
+  await dialog.getByRole('button', { name: '完成设置' }).click();
+  await expect(seat.getByText('已离场')).toBeVisible();
+  await calculate.click();
   await expect(page.locator('.poker-method')).toHaveText('蒙特卡洛模拟 · 200,000 次');
   await expect(page.locator('.poker-chart strong')).toHaveText('100.00%');
   await expect(page.locator('.poker-results dd').last()).toHaveText('100.00%');

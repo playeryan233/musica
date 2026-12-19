@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calculator, ChartPie, CircleAlert, Club, Diamond, LoaderCircle, Minus, Plus,
-  RotateCcw, Spade, Heart, X,
+  RotateCcw, Spade, Heart, X, ChevronRight, SlidersHorizontal,
 } from 'lucide-react';
 import {
   createEquityWorker,
@@ -169,7 +169,26 @@ function NarrowControls({ value, onChange }: { value?: OpponentSpec['narrow']; o
   return <div className="advanced-mode-controls narrow-controls">{cardControl('first')}{cardControl('second')}</div>;
 }
 
-function Seat({ index, spec, onChange }: { index: number; spec: OpponentSpec; onChange: (next: OpponentSpec) => void }) {
+function modeLabel(mode: OpponentMode) {
+  return MODES.find((item) => item.value === mode)?.label ?? '随机范围';
+}
+
+function Seat({ index, spec, onOpen }: { index: number; spec: OpponentSpec; onOpen: () => void }) {
+  const mode = spec.mode ?? 'random';
+  return <article className={`advanced-seat${spec.status === 'folded' ? ' is-folded' : ''}`}>
+    <button type="button" className="advanced-seat-trigger" onClick={onOpen} aria-label={`编辑对手 ${index + 1}`}>
+      <span className="advanced-seat-head"><strong>对手 {index + 1}</strong><span>{spec.status === 'folded' ? '已离场' : '在场'}</span></span>
+      <span className="advanced-seat-summary"><span><SlidersHorizontal size={13} />{modeLabel(mode)}</span><ChevronRight size={16} /></span>
+    </button>
+  </article>;
+}
+
+function SeatEditor({ index, spec, onChange, onClose }: {
+  index: number;
+  spec: OpponentSpec;
+  onChange: (next: OpponentSpec) => void;
+  onClose: () => void;
+}) {
   const mode = spec.mode ?? 'random';
   function changeMode(nextMode: OpponentMode) {
     onChange({
@@ -182,13 +201,23 @@ function Seat({ index, spec, onChange }: { index: number; spec: OpponentSpec; on
       narrow: nextMode === 'narrow' ? (spec.narrow ?? DEFAULT_NARROW) : spec.narrow,
     });
   }
-  return <article className={`advanced-seat${spec.status === 'folded' ? ' is-folded' : ''}`}>
-    <div className="advanced-seat-head"><strong>对手 {index + 1}</strong><span>{spec.status === 'folded' ? '已离场，仍占牌' : '在场'}</span></div>
-    <div className="advanced-seat-row"><label>状态<select value={spec.status ?? 'active'} onChange={(event) => onChange({ ...spec, status: event.target.value as OpponentSpec['status'] })}><option value="active">在场</option><option value="folded">离场</option></select></label><label>设定<select value={mode} onChange={(event) => changeMode(event.target.value as OpponentMode)}>{MODES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label></div>
-    {mode === 'profile' && <label className="advanced-inline-label">形象<select value={spec.profile ?? 'standard'} onChange={(event) => onChange({ ...spec, profile: event.target.value as OpponentProfile })}>{PROFILES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}
-    {mode === 'wide' && <WideControls value={spec.wide} onChange={(wide) => onChange({ ...spec, mode: 'wide', wide })} />}
-    {mode === 'narrow' && <NarrowControls value={spec.narrow} onChange={(narrow) => onChange({ ...spec, mode: 'narrow', narrow })} />}
-  </article>;
+  return <div className="advanced-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="advanced-seat-dialog" role="dialog" aria-modal="true" aria-labelledby="advanced-seat-dialog-title">
+      <header className="advanced-dialog-head">
+        <div><span className="advanced-dialog-kicker">RANGE SETUP</span><h2 id="advanced-seat-dialog-title">对手 {index + 1} 的范围</h2></div>
+        <button type="button" className="advanced-dialog-close" aria-label="关闭选手设置" onClick={onClose}><X size={18} /></button>
+      </header>
+      <p className="advanced-dialog-help">设置这名选手的在场状态和起手牌范围，计算时会自动扣除已知牌。</p>
+      <div className="advanced-dialog-basics">
+        <label>状态<select value={spec.status ?? 'active'} onChange={(event) => onChange({ ...spec, status: event.target.value as OpponentSpec['status'] })}><option value="active">在场</option><option value="folded">离场，仍占用牌</option></select></label>
+        <label>范围类型<select value={mode} onChange={(event) => changeMode(event.target.value as OpponentMode)}>{MODES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+      </div>
+      {mode === 'profile' && <label className="advanced-inline-label">选手形象<select value={spec.profile ?? 'standard'} onChange={(event) => onChange({ ...spec, profile: event.target.value as OpponentProfile })}>{PROFILES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}
+      {mode === 'wide' && <WideControls value={spec.wide} onChange={(wide) => onChange({ ...spec, mode: 'wide', wide })} />}
+      {mode === 'narrow' && <NarrowControls value={spec.narrow} onChange={(narrow) => onChange({ ...spec, mode: 'narrow', narrow })} />}
+      <div className="advanced-dialog-footer"><button type="button" className="advanced-dialog-done" onClick={onClose}>完成设置</button></div>
+    </section>
+  </div>;
 }
 
 function Results({ result }: { result: EquityResult }) {
@@ -201,6 +230,7 @@ export function PokerAdvancedPage() {
   const [active, setActive] = useState(0);
   const [players, setPlayers] = useState(2);
   const [opponents, setOpponents] = useState<OpponentSpec[]>([{ ...EMPTY_OPPONENT }]);
+  const [editingSeat, setEditingSeat] = useState<number | null>(null);
   const { state, clear, calculate } = useAdvancedCalculator();
   const hero = cards.slice(0, 2).filter((card): card is Card => !!card);
   const board = cards.slice(2).filter((card): card is Card => !!card);
@@ -208,7 +238,13 @@ export function PokerAdvancedPage() {
   const busy = state?.type === 'starting' || state?.type === 'progress';
   const activeCount = opponents.filter((seat) => seat.status !== 'folded').length + 1;
   const seats = useMemo(() => Array.from({ length: players - 1 }, (_, index) => opponents[index] ?? { ...EMPTY_OPPONENT }), [opponents, players]);
-  function reset() { clear(); setCards(EMPTY); setActive(0); setPlayers(2); setOpponents([{ ...EMPTY_OPPONENT }]); }
+  useEffect(() => {
+    if (editingSeat === null) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setEditingSeat(null); };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [editingSeat]);
+  function reset() { clear(); setEditingSeat(null); setCards(EMPTY); setActive(0); setPlayers(2); setOpponents([{ ...EMPTY_OPPONENT }]); }
   function pick(card: Card) { if (active < 0 || cards.includes(card)) return; clear(); const next = [...cards]; next[active] = card; setCards(next); setActive(next.indexOf(null)); }
   function select(index: number) {
     const isBoard = index >= 2;
@@ -239,7 +275,7 @@ export function PokerAdvancedPage() {
       <section className="advanced-board-panel" aria-label="高级牌桌">
         <div className="advanced-table-head"><span>高级场 · {players} 人局</span><span>{activeCount} 人在场</span></div>
         <div className="advanced-felt">
-          <div className="advanced-seats">{seats.map((spec, index) => <Seat key={index} index={index} spec={spec} onChange={(next) => updateSeat(index, next)} />)}</div>
+          <div className="advanced-seats">{seats.map((spec, index) => <Seat key={index} index={index} spec={spec} onOpen={() => setEditingSeat(index)} />)}</div>
           <div className="advanced-center"><div className="advanced-board-title">公共牌</div><div className="advanced-board-cards">{cards.slice(2).map((card, index) => { const slot = index + 2; const expected = board.length === 0 ? 2 : 2 + board.length; return <CardFace key={index} card={card} index={slot} disabled={!card && slot !== expected} onClick={() => select(slot)} />; })}</div><div className="advanced-hero-label">我的手牌</div><div className="advanced-hero-cards">{cards.slice(0, 2).map((card, index) => <CardFace key={index} card={card} index={index} onClick={() => select(index)} />)}</div></div>
         </div>
         <CardPicker cards={cards} active={active} onPick={pick} onSuit={(suit) => { const next = cards.findIndex((card) => !card); if (next >= 0) setActive(next); void suit; }} />
@@ -255,5 +291,6 @@ export function PokerAdvancedPage() {
         {!state && <div className="advanced-empty">{ready ? '牌面已就绪' : '先设置我的手牌'}<small>公共牌需要 0、3、4 或 5 张</small></div>}
       </aside>
     </div>
+    {editingSeat !== null && <SeatEditor index={editingSeat} spec={seats[editingSeat]} onChange={(next) => updateSeat(editingSeat, next)} onClose={() => setEditingSeat(null)} />}
   </div></main>;
 }
