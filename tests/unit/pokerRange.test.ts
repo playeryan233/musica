@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { calculateEquity } from '../../src/features/poker/calculate';
+import { combinationsForOpponent, parseRange } from '../../src/features/poker/range';
+
+const keys = (value: string) => parseRange(value).map((pair) => [...pair].sort().join('')).sort();
+
+describe('opponent hand ranges', () => {
+  it('expands pairs, suited and offsuit classes', () => {
+    expect(parseRange('AA')).toHaveLength(6);
+    expect(parseRange('AKs')).toHaveLength(4);
+    expect(parseRange('AKo')).toHaveLength(12);
+    expect(parseRange('AK')).toHaveLength(16);
+  });
+
+  it('expands plus and pair intervals without duplicate combinations', () => {
+    expect(keys('TT+')).toHaveLength(30);
+    expect(keys('22-99')).toHaveLength(48);
+    expect(keys('ATs+')).toHaveLength(16);
+    expect(new Set(keys('AA,AA,AKs')).size).toBe(10);
+    expect(parseRange('AA-27o')).toHaveLength(1326);
+  });
+
+  it('intersects a user range with a tight or aggressive image', () => {
+    expect(combinationsForOpponent({ profile: 'tight' })).toHaveLength(52);
+    expect(combinationsForOpponent({ profile: 'standard' }).length).toBeGreaterThan(200);
+    expect(combinationsForOpponent({ profile: 'aggressive' }).length).toBeGreaterThan(250);
+    const range = combinationsForOpponent({ profile: 'tight', range: 'AA,AKs,22' });
+    expect(range).toHaveLength(6 + 4);
+  });
+
+  it('deals folded constrained seats but excludes them from showdown', () => {
+    const result = calculateEquity({
+      hero: ['As', 'Ks'],
+      board: ['Qs', 'Js', 'Ts'],
+      opponents: [
+        { status: 'folded', exact: ['2c', '3d'] },
+        { status: 'active', exact: ['4c', '5d'] },
+      ],
+    }, undefined, () => 0.123);
+    expect(result.method).toBe('monte-carlo');
+    expect(result.trials).toBe(200_000);
+    expect(result.win).toBe(1);
+    expect(result.equity).toBe(1);
+  });
+
+  it('uses a folded range as a blocker even when nobody remains in the showdown', () => {
+    const result = calculateEquity({
+      hero: ['As', 'Ks'],
+      board: ['Qs', 'Js', 'Ts'],
+      opponents: [{ status: 'folded', range: 'AA' }],
+    }, undefined, () => 0.123);
+    expect(result.win).toBe(1);
+    expect(result.tie).toBe(0);
+    expect(result.equity).toBe(1);
+  });
+
+  it('rejects incompatible exact and range constraints', () => {
+    expect(() => combinationsForOpponent({ exact: ['As', 'Kd'], range: 'AA' })).toThrow(/不能/);
+    expect(() => combinationsForOpponent({ exact: ['As', 'Kd'], profile: 'tight' })).toThrow(/不能/);
+  });
+});

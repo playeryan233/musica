@@ -124,12 +124,8 @@ describe('Monte Carlo equity', () => {
     expect(result.equity).toBeCloseTo(result.win + result.tie / 2, 12);
   });
 
-  it.each([['Qs'], ['Qs', 'Js']].map((board) => ({ board })))('supports partial flops $board', ({ board }) => {
-    const result = calculateEquity({ hero: ['As', 'Ks'], board, players: 2 }, undefined, seededRandom(2));
-    expect(result.method).toBe('monte-carlo');
-    expect(result.trials).toBe(MONTE_CARLO_TRIALS);
-    expect(result.win).toBeGreaterThan(0.5);
-    expect(result.loss).toBeGreaterThan(0);
+  it.each([['Qs'], ['Qs', 'Js']].map((board) => ({ board })))('rejects incomplete flops $board', ({ board }) => {
+    expect(() => calculateEquity({ hero: ['As', 'Ks'], board, players: 2 })).toThrow(/公共牌/);
   });
 
   it('matches the analytic probability of dealing all 18 opponent cards without an ace', () => {
@@ -167,7 +163,7 @@ describe('equity request validation', () => {
   it.each([
     { hero: [] }, { hero: ['As'] }, { hero: ['As', 'Ks', '2c'] },
     { board: ['As', 'Ks', 'Qs', 'Js', 'Ts', '2c'] },
-    { hero: ['As', 'As'] }, { board: ['Ks'] }, { board: ['2c', '2c'] },
+    { hero: ['As', 'As'] }, { board: ['Ks'] }, { board: ['Qs', 'Js'] }, { board: ['2c', '2c'] },
     { hero: ['10s', 'Ks'] }, { board: ['1h'] }, { board: ['2x'] },
   ])('rejects invalid or reused cards %o', (overrides) => {
     expect(() => calculateEquity({ ...valid, ...overrides })).toThrow(/牌/);

@@ -55,13 +55,36 @@ test('多人翻牌前采用蒙特卡洛模拟，重置后恢复空牌桌', async
   await expect(page.locator('.poker-ranks button:enabled')).toHaveCount(52);
 });
 
-test('窄屏使用花色切换器，可指定部分公共牌并查看计算结果', async ({ page }) => {
+test('窄屏使用花色切换器，可指定翻牌并查看计算结果', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 720 });
   await page.goto('/poker');
-  await selectCards(page, '黑桃A', '红桃', '红桃A', '方块', '方块10');
-  await expect(page.getByText('已知 1 张')).toBeVisible();
+  await selectCards(page, '黑桃A', '红桃', '红桃A', '方块', '方块10', '方块2', '梅花', '梅花3');
+  await expect(page.getByText('翻牌', { exact: true })).toBeVisible();
   await button(page, '计算胜率').click();
-  await expect(page.locator('.poker-method')).toContainText('蒙特卡洛模拟');
+  await expect(page.locator('.poker-method')).toContainText('精确枚举');
   await expect(page.locator('.poker-method')).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('不完整翻牌不能开始计算，补齐三张后才进入翻牌阶段', async ({ page }) => {
+  await page.goto('/poker');
+  await selectCards(page, '黑桃A', '黑桃K', '红桃2', '红桃3');
+  await expect(page.getByText('请选择完整翻牌', { exact: true })).toBeVisible();
+  await expect(button(page, '计算胜率')).toBeDisabled();
+  await button(page, '红桃4').click();
+  await expect(page.getByText('翻牌', { exact: true })).toBeVisible();
+  await expect(button(page, '计算胜率')).toBeEnabled();
+});
+
+test('可为对手设置精确范围，并让弃牌玩家消耗牌但不参与胜负', async ({ page }) => {
+  await page.goto('/poker');
+  await selectCards(page, '黑桃A', '黑桃K', '黑桃Q', '黑桃J', '黑桃10');
+  const range = page.getByLabel('对手 1 手牌范围');
+  await range.fill('2c3d');
+  await page.getByLabel('对手 1 状态').selectOption('folded');
+  await expect(page.getByText('1 人已弃牌')).toBeVisible();
+  await button(page, '计算胜率').click();
+  await expect(page.locator('.poker-method')).toHaveText('蒙特卡洛模拟 · 200,000 次');
+  await expect(page.locator('.poker-chart strong')).toHaveText('100.00%');
+  await expect(page.locator('.poker-results dd').last()).toHaveText('100.00%');
 });
