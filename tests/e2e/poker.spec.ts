@@ -88,8 +88,8 @@ test('高级场支持窄范围，并让弃牌玩家消耗牌但不参与胜负',
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('范围类型').selectOption('narrow');
-  await dialog.getByLabel('第一张点数范围').fill('2');
-  await dialog.getByLabel('第二张点数范围').fill('3');
+  await expect(dialog.getByLabel('第一张点数起点')).toBeVisible();
+  await expect(dialog.getByLabel('第一张点数终点')).toBeVisible();
   await dialog.getByLabel('第一张花色').selectOption('c');
   await dialog.getByLabel('第二张花色').selectOption('d');
   await dialog.getByLabel('状态').selectOption('folded');

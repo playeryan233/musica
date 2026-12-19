@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   Calculator, ChartPie, CircleAlert, Club, Diamond, LoaderCircle, Minus, Plus,
   RotateCcw, Spade, Heart, X, ChevronRight, SlidersHorizontal,
@@ -43,7 +43,6 @@ const SUIT_OPTIONS = [
   { value: 'c', label: '梅花' },
   { value: 'd', label: '方块' },
 ] as const;
-const RANK_LABELS = RANKS.join('');
 const EMPTY_OPPONENT: OpponentSpec = { status: 'active', mode: 'random', profile: 'random' };
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
@@ -78,9 +77,27 @@ const DEFAULT_NARROW: NonNullable<OpponentSpec['narrow']> = {
   second: { ranks: ['K'] },
 };
 
-function normalizeRanks(text: string): string[] {
-  const values = [...text.toUpperCase()].filter((rank, index, all) => RANKS.includes(rank) && all.indexOf(rank) === index);
-  return values.length ? values : ['A'];
+function rankBounds(values: string[]): [number, number] {
+  const indices = values.map((rank) => RANKS.indexOf(rank)).filter((index) => index >= 0);
+  if (!indices.length) return [0, 0];
+  return [Math.min(...indices), Math.max(...indices)];
+}
+
+function DualRangeSlider({ labels, from, to, ariaLabel, onChange }: {
+  labels: string[];
+  from: number;
+  to: number;
+  ariaLabel: string;
+  onChange: (from: number, to: number) => void;
+}) {
+  const max = Math.max(1, labels.length - 1);
+  const safeFrom = Math.max(0, Math.min(from, max));
+  const safeTo = Math.max(safeFrom, Math.min(to, max));
+  return <div className="advanced-range-slider">
+    <div className="advanced-range-track"><span style={{ left: `${safeFrom / max * 100}%`, width: `${(safeTo - safeFrom) / max * 100}%` }} /></div>
+    <input className="advanced-range-from" type="range" min={0} max={max} value={safeFrom} aria-label={`${ariaLabel}起点`} onChange={(event) => onChange(Math.min(Number(event.target.value), safeTo), safeTo)} />
+    <input className="advanced-range-to" type="range" min={0} max={max} value={safeTo} aria-label={`${ariaLabel}终点`} onChange={(event) => onChange(safeFrom, Math.max(Number(event.target.value), safeFrom))} />
+  </div>;
 }
 
 function useAdvancedCalculator() {
@@ -149,11 +166,10 @@ function CardPicker({ cards, active, onPick, onSuit }: {
 
 function WideControls({ value, onChange }: { value?: OpponentSpec['wide']; onChange: (wide: NonNullable<OpponentSpec['wide']>) => void }) {
   const wide = value ?? DEFAULT_WIDE;
-  const from = Math.min(WIDE_CLASSES.indexOf(wide.from), WIDE_CLASSES.length - 2);
-  const to = Math.max(from + 1, WIDE_CLASSES.indexOf(wide.to));
+  const from = Math.max(0, WIDE_CLASSES.indexOf(wide.from));
+  const to = Math.max(from, WIDE_CLASSES.indexOf(wide.to));
   return <div className="advanced-mode-controls">
-    <label>范围起点 <output>{WIDE_CLASSES[from]}</output><input type="range" min={0} max={WIDE_CLASSES.length - 2} value={from} onChange={(event) => onChange({ ...wide, from: WIDE_CLASSES[Number(event.target.value)], to: WIDE_CLASSES[Math.max(to, Number(event.target.value) + 1)] })} /></label>
-    <label>范围终点 <output>{WIDE_CLASSES[to]}</output><input type="range" min={1} max={WIDE_CLASSES.length - 1} value={to} onChange={(event) => onChange({ ...wide, from: WIDE_CLASSES[Math.min(from, Number(event.target.value) - 1)], to: WIDE_CLASSES[Number(event.target.value)] })} /></label>
+    <label className="advanced-range-field"><span>牌力范围</span><output>{WIDE_CLASSES[from]} – {WIDE_CLASSES[to]}</output><DualRangeSlider labels={WIDE_CLASSES} from={from} to={to} ariaLabel="牌力范围" onChange={(nextFrom, nextTo) => onChange({ ...wide, from: WIDE_CLASSES[nextFrom], to: WIDE_CLASSES[nextTo] })} /></label>
     <label>花色关系<select value={wide.suitMode ?? 'any'} onChange={(event) => onChange({ ...wide, suitMode: event.target.value as NonNullable<typeof wide.suitMode> })}><option value="any">随机</option><option value="suited">只要同花</option><option value="offsuit">只要不同花</option></select></label>
     <label>第一张花色<select value={wide.firstSuit ?? 'random'} onChange={(event) => onChange({ ...wide, firstSuit: event.target.value as NonNullable<typeof wide.firstSuit> })}>{SUIT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
     <label>第二张花色<select value={wide.secondSuit ?? 'random'} onChange={(event) => onChange({ ...wide, secondSuit: event.target.value as NonNullable<typeof wide.secondSuit> })}>{SUIT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
@@ -164,7 +180,9 @@ function NarrowControls({ value, onChange }: { value?: OpponentSpec['narrow']; o
   const narrow = value ?? DEFAULT_NARROW;
   const cardControl = (which: 'first' | 'second') => {
     const card = narrow[which];
-    return <div className="advanced-narrow-card"><strong>第{which === 'first' ? '一' : '二'}张</strong><input aria-label={`第${which === 'first' ? '一' : '二'}张点数范围`} value={card.ranks.join('')} onChange={(event) => onChange({ ...narrow, [which]: { ...card, ranks: normalizeRanks(event.target.value) } })} placeholder={RANK_LABELS} /><select aria-label={`第${which === 'first' ? '一' : '二'}张花色`} value={card.suits?.[0] ?? 'random'} onChange={(event) => onChange({ ...narrow, [which]: { ...card, suits: event.target.value === 'random' ? undefined : [event.target.value as CardSuit] } })}>{SUIT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>;
+    const [from, to] = rankBounds(card.ranks);
+    const label = `第${which === 'first' ? '一' : '二'}张点数`;
+    return <div className="advanced-narrow-card"><strong>{label}</strong><output>{RANKS[from]} – {RANKS[to]}</output><DualRangeSlider labels={RANKS} from={from} to={to} ariaLabel={label} onChange={(nextFrom, nextTo) => onChange({ ...narrow, [which]: { ...card, ranks: RANKS.slice(nextFrom, nextTo + 1) } })} /><select aria-label={`第${which === 'first' ? '一' : '二'}张花色`} value={card.suits?.[0] ?? 'random'} onChange={(event) => onChange({ ...narrow, [which]: { ...card, suits: event.target.value === 'random' ? undefined : [event.target.value as CardSuit] } })}>{SUIT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>;
   };
   return <div className="advanced-mode-controls narrow-controls">{cardControl('first')}{cardControl('second')}</div>;
 }
@@ -173,9 +191,18 @@ function modeLabel(mode: OpponentMode) {
   return MODES.find((item) => item.value === mode)?.label ?? '随机范围';
 }
 
-function Seat({ index, spec, onOpen }: { index: number; spec: OpponentSpec; onOpen: () => void }) {
+function seatPosition(index: number, total: number): CSSProperties {
+  const angle = -Math.PI / 2 + (index / Math.max(1, total)) * Math.PI * 2;
+  return {
+    left: `${50 + Math.cos(angle) * 40}%`,
+    top: `${50 + Math.sin(angle) * 38}%`,
+    transform: 'translate(-50%, -50%)',
+  };
+}
+
+function Seat({ index, spec, onOpen, style }: { index: number; spec: OpponentSpec; onOpen: () => void; style: CSSProperties }) {
   const mode = spec.mode ?? 'random';
-  return <article className={`advanced-seat${spec.status === 'folded' ? ' is-folded' : ''}`}>
+  return <article className={`advanced-seat${spec.status === 'folded' ? ' is-folded' : ''}`} style={style}>
     <button type="button" className="advanced-seat-trigger" onClick={onOpen} aria-label={`编辑对手 ${index + 1}`}>
       <span className="advanced-seat-head"><strong>对手 {index + 1}</strong><span>{spec.status === 'folded' ? '已离场' : '在场'}</span></span>
       <span className="advanced-seat-summary"><span><SlidersHorizontal size={13} />{modeLabel(mode)}</span><ChevronRight size={16} /></span>
@@ -275,7 +302,7 @@ export function PokerAdvancedPage() {
       <section className="advanced-board-panel" aria-label="高级牌桌">
         <div className="advanced-table-head"><span>高级场 · {players} 人局</span><span>{activeCount} 人在场</span></div>
         <div className="advanced-felt">
-          <div className="advanced-seats">{seats.map((spec, index) => <Seat key={index} index={index} spec={spec} onOpen={() => setEditingSeat(index)} />)}</div>
+          <div className="advanced-seats">{seats.map((spec, index) => <Seat key={index} index={index} spec={spec} style={seatPosition(index, seats.length)} onOpen={() => setEditingSeat(index)} />)}</div>
           <div className="advanced-center"><div className="advanced-board-title">公共牌</div><div className="advanced-board-cards">{cards.slice(2).map((card, index) => { const slot = index + 2; const expected = board.length === 0 ? 2 : 2 + board.length; return <CardFace key={index} card={card} index={slot} disabled={!card && slot !== expected} onClick={() => select(slot)} />; })}</div><div className="advanced-hero-label">我的手牌</div><div className="advanced-hero-cards">{cards.slice(0, 2).map((card, index) => <CardFace key={index} card={card} index={index} onClick={() => select(index)} />)}</div></div>
         </div>
         <CardPicker cards={cards} active={active} onPick={pick} onSuit={(suit) => { const next = cards.findIndex((card) => !card); if (next >= 0) setActive(next); void suit; }} />

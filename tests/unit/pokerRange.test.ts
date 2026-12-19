@@ -92,6 +92,22 @@ describe('opponent hand ranges', () => {
     expect(hands).toEqual([['Ac', 'Ad']]);
   });
 
+  it('removes hero and board cards from constrained opponent ranges', () => {
+    expect(() => calculateEquity({
+      mode: 'advanced',
+      hero: ['As', 'Ks'],
+      board: ['Qh', 'Jh', 'Th'],
+      players: 2,
+      opponents: [{
+        mode: 'narrow',
+        narrow: {
+          first: { ranks: ['A'], suits: ['s'] },
+          second: { ranks: ['2'], suits: ['c'] },
+        },
+      }],
+    })).toThrow(/范围/);
+  });
+
   it('uses the selected mode when a seat still carries stale profile data', () => {
     expect(combinationsForOpponent({ mode: 'random', profile: 'tight' })).toHaveLength(1326);
     expect(combinationsForOpponent({ mode: 'profile', profile: 'tight' })).toHaveLength(52);
