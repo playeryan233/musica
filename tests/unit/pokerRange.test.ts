@@ -81,6 +81,17 @@ describe('opponent hand ranges', () => {
     expect(hands.every(([first, second]) => first === 'As' && ['Kh', 'Kd', 'Qh', 'Qd'].includes(second))).toBe(true);
   });
 
+  it('keeps independent suits usable for a pocket pair', () => {
+    const hands = combinationsForOpponent({
+      mode: 'narrow',
+      narrow: {
+        first: { ranks: ['A'], suits: ['c'] },
+        second: { ranks: ['A'], suits: ['d'] },
+      },
+    });
+    expect(hands).toEqual([['Ac', 'Ad']]);
+  });
+
   it('uses the selected mode when a seat still carries stale profile data', () => {
     expect(combinationsForOpponent({ mode: 'random', profile: 'tight' })).toHaveLength(1326);
     expect(combinationsForOpponent({ mode: 'profile', profile: 'tight' })).toHaveLength(52);
