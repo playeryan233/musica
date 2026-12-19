@@ -114,6 +114,27 @@ describe('exact equity against random hands', () => {
 });
 
 describe('Monte Carlo equity', () => {
+  it('allows more than ten seats in basic mode while cards remain available', () => {
+    const result = calculateEquity({
+      mode: 'basic',
+      hero: ['2c', '3h'],
+      board: ['As', 'Ks', 'Qs', 'Js', 'Ts'],
+      players: 11,
+    }, undefined, seededRandom(12));
+    expect(result.method).toBe('monte-carlo');
+    expect(result.trials).toBe(MONTE_CARLO_TRIALS);
+    expect(result.equity).toBeCloseTo(1 / 11, 12);
+  });
+
+  it('rejects a basic table that cannot leave cards for every opponent', () => {
+    expect(() => calculateEquity({
+      mode: 'basic',
+      hero: ['2c', '3h'],
+      board: ['As', 'Ks', 'Qs', 'Js', 'Ts'],
+      players: 24,
+    })).toThrow(/最多支持/);
+  });
+
   it('simulates unknown board and opposing hand for pocket aces preflop', () => {
     const result = calculateEquity({ hero: ['As', 'Ad'], board: [], players: 2 }, undefined, seededRandom(1));
     expect(result.method).toBe('monte-carlo');
@@ -157,7 +178,7 @@ describe('Monte Carlo equity', () => {
 
 describe('equity request validation', () => {
   const valid = { hero: ['As', 'Ks'], board: ['Qs', 'Js', 'Ts'], players: 2 };
-  it.each([1, 11, 2.5, NaN])('rejects invalid player count %s', (players) => {
+  it.each([1, 0, 2.5, NaN])('rejects invalid player count %s', (players) => {
     expect(() => calculateEquity({ ...valid, players })).toThrow(/人数/);
   });
   it.each([

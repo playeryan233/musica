@@ -46,8 +46,8 @@ function calculateConstrained(
 ): EquityResult {
   const { hero, board, opponents } = request;
   const players = opponents?.length ? opponents.length + 1 : 0;
-  if (!opponents?.length || players < 2 || players > 10) {
-    throw new Error('请至少设置一位对手，玩家总数应为 2 至 10 人');
+  if (!opponents?.length || players < 2 || players > 8) {
+    throw new Error('高级场需要 2 至 8 位玩家');
   }
   const seats = opponents!;
   if (request.players !== undefined && request.players !== players) {
@@ -69,6 +69,9 @@ function calculateConstrained(
 
   const missing = 5 - board.length;
   const deck = ALL_CARD_IDS.filter((id) => !blocked.has(id));
+  if (missing + 2 * opponents.length > deck.length) {
+    throw new Error('当前牌面无法容纳这么多玩家');
+  }
   const active = seats
     .map((spec, index) => ({ spec, index }))
     .filter(({ spec }) => spec.status !== 'folded');
@@ -95,7 +98,7 @@ function calculateConstrained(
       for (const { hands, index } of byConstraint) {
         const spec = seats[index];
         const unconstrained = !spec.exact && !spec.range?.trim() &&
-          (!spec.profile || spec.profile === 'random');
+          (!spec.mode || spec.mode === 'random') && (!spec.profile || spec.profile === 'random');
         if (unconstrained) {
           const availableIds = deck.filter((id) => !used.has(id));
           if (availableIds.length < 2) {
@@ -184,10 +187,21 @@ export function calculateEquity(
   onProgress?: (message: EquityProgress) => void,
   random: () => number = Math.random,
 ): EquityResult {
+  if (request.mode === 'advanced' && !request.opponents) {
+    throw new Error('高级场需要逐个设置对手座位');
+  }
+  if (request.mode === 'advanced' && request.opponents) {
+    const advancedPlayers = request.opponents.length + 1;
+    if (advancedPlayers < 2 || advancedPlayers > 8) throw new Error('高级场需要 2 至 8 位玩家');
+    if (request.players !== undefined && request.players !== advancedPlayers) {
+      throw new Error('玩家人数与对手座位数不一致');
+    }
+  }
   if (request.opponents) {
     const constrained = request.opponents.some((spec) =>
       spec.status === 'folded' || Boolean(spec.exact?.length) || Boolean(spec.range?.trim()) ||
-      (spec.profile && spec.profile !== 'random'),
+      (spec.profile && spec.profile !== 'random') || spec.mode === 'profile' ||
+      spec.mode === 'wide' || spec.mode === 'narrow' || spec.mode === 'exact',
     );
     // Keep the exact enumerator for the default table. This also preserves the
     // original result and avoids expanding 1,326 random combinations per seat.
@@ -195,8 +209,8 @@ export function calculateEquity(
     request = { ...request, players: request.opponents.length + 1, opponents: undefined };
   }
   const { hero, board, players } = request;
-  if (typeof players !== 'number' || !Number.isInteger(players) || players < 2 || players > 10) {
-    throw new Error('总人数应为 2 至 10 人');
+  if (typeof players !== 'number' || !Number.isInteger(players) || players < 2) {
+    throw new Error('玩家人数必须至少为 2 人');
   }
   if (!Array.isArray(hero) || hero.length !== 2) throw new Error('请选择两张手牌');
   // Texas Hold'em deals community cards as a flop, then a turn and river.
@@ -211,6 +225,10 @@ export function calculateEquity(
   const deck = Array.from({ length: 52 }, (_, i) => i).filter((id) => !used.has(id));
 
   const missing = 5 - board.length;
+  const maxPlayers = 1 + Math.floor((deck.length - missing) / 2);
+  if (players > maxPlayers) {
+    throw new Error(`当前牌面最多支持 ${maxPlayers} 位玩家`);
+  }
   const drawCount = missing + 2 * (players - 1);
   const exact = exactDeals(deck.length, missing, players - 1);
   const method = exact === null ? 'monte-carlo' : 'exact';

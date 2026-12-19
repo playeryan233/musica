@@ -58,4 +58,41 @@ describe('opponent hand ranges', () => {
     expect(() => combinationsForOpponent({ exact: ['As', 'Kd'], range: 'AA' })).toThrow(/不能/);
     expect(() => combinationsForOpponent({ exact: ['As', 'Kd'], profile: 'tight' })).toThrow(/不能/);
   });
+
+  it('expands a wide range with suit filters', () => {
+    const suitedAces = combinationsForOpponent({
+      mode: 'wide',
+      wide: { from: 'AA', to: 'AKs', suitMode: 'suited' },
+    });
+    // AA cannot be suited. Only the four suited AK combinations remain.
+    expect(suitedAces).toHaveLength(4);
+    expect(suitedAces.every(([first, second]) => first[1] === second[1])).toBe(true);
+  });
+
+  it('expands a narrow range with independent rank and suit filters', () => {
+    const hands = combinationsForOpponent({
+      mode: 'narrow',
+      narrow: {
+        first: { ranks: ['A'], suits: ['s'] },
+        second: { ranks: ['K', 'Q'], suits: ['h', 'd'] },
+      },
+    });
+    expect(hands).toHaveLength(4);
+    expect(hands.every(([first, second]) => first === 'As' && ['Kh', 'Kd', 'Qh', 'Qd'].includes(second))).toBe(true);
+  });
+
+  it('uses the selected mode when a seat still carries stale profile data', () => {
+    expect(combinationsForOpponent({ mode: 'random', profile: 'tight' })).toHaveLength(1326);
+    expect(combinationsForOpponent({ mode: 'profile', profile: 'tight' })).toHaveLength(52);
+  });
+
+  it('keeps advanced tables within the 2 to 8 seat limit', () => {
+    expect(() => calculateEquity({
+      mode: 'advanced',
+      hero: ['As', 'Ks'],
+      board: ['Qs', 'Js', 'Ts'],
+      players: 9,
+      opponents: Array.from({ length: 8 }, () => ({ mode: 'random' })),
+    })).toThrow(/高级场/);
+  });
 });

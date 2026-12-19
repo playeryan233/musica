@@ -1,4 +1,11 @@
-import type { Card, OpponentProfile, OpponentSpec } from './equity';
+import type {
+  Card,
+  NarrowCardSpec,
+  NarrowRangeSpec,
+  OpponentProfile,
+  OpponentSpec,
+  WideRangeSpec,
+} from './equity';
 import { cardId } from './hand';
 
 const RANKS = '23456789TJQKA';
@@ -38,6 +45,98 @@ function combinations(rankA: string, rankB: string, suited: 's' | 'o' | null): C
 function expandClass(body: string, suited: 's' | 'o' | null): CardPair[] {
   if (!/^[2-9TJQKA]{2}$/.test(body)) throw new Error(`范围格式无效：${body}`);
   return combinations(body[0], body[1], suited);
+}
+
+function normalizeClass(value: string): string {
+  const token = value.trim().toUpperCase();
+  const suffix = /[SO]$/.test(token) ? token.at(-1)!.toLowerCase() : '';
+  const body = suffix ? token.slice(0, -1) : token;
+  if (!/^[2-9TJQKA]{2}$/.test(body)) throw new Error(`牌力范围无效：${value}`);
+  if (body[0] === body[1]) return body;
+  const first = RANKS.indexOf(body[0]);
+  const second = RANKS.indexOf(body[1]);
+  if (first < 0 || second < 0) throw new Error(`牌力范围无效：${value}`);
+  const high = first > second ? body[0] : body[1];
+  const low = first > second ? body[1] : body[0];
+  return `${high}${low}${suffix}`;
+}
+
+/** Hand-class order used by the advanced wide-range slider. */
+function handClasses(): string[] {
+  const result: string[] = [];
+  for (let high = RANKS.length - 1; high >= 0; high--) {
+    result.push(`${RANKS[high]}${RANKS[high]}`);
+    for (let low = high - 1; low >= 0; low--) {
+      result.push(`${RANKS[high]}${RANKS[low]}s`, `${RANKS[high]}${RANKS[low]}o`);
+    }
+  }
+  return result;
+}
+
+const HAND_CLASSES = handClasses();
+
+function allowedSuits(spec: NarrowCardSpec): string[] {
+  return spec.suits?.length ? spec.suits : [...SUITS];
+}
+
+function narrowCombinations(spec: NarrowRangeSpec): CardPair[] {
+  const firstRanks = spec.first.ranks.map((rank) => rank.toUpperCase()).filter((rank) => RANKS.includes(rank));
+  const secondRanks = spec.second.ranks.map((rank) => rank.toUpperCase()).filter((rank) => RANKS.includes(rank));
+  if (!firstRanks.length || !secondRanks.length) throw new Error('窄范围必须包含有效点数');
+  const result: CardPair[] = [];
+  const firstSuits = allowedSuits(spec.first);
+  const secondSuits = allowedSuits(spec.second);
+  for (const first of firstRanks) {
+    for (const second of secondRanks) {
+      // Keep the two controls independent, including for a pocket pair. The
+      // generic combinations helper orders equal-rank suits canonically, which
+      // would otherwise make a first-card `c` and second-card `d` impossible.
+      for (const firstSuit of firstSuits) {
+        for (const secondSuit of secondSuits) {
+          if (first === second && firstSuit === secondSuit) continue;
+          result.push([`${first}${firstSuit}`, `${second}${secondSuit}`]);
+        }
+      }
+    }
+  }
+  return uniquePairs(result);
+}
+
+function filterWideSuits(pair: CardPair, spec: WideRangeSpec): boolean {
+  const firstSuit = pair[0][1];
+  const secondSuit = pair[1][1];
+  if (spec.suitMode === 'suited' && firstSuit !== secondSuit) return false;
+  if (spec.suitMode === 'offsuit' && firstSuit === secondSuit) return false;
+  if (spec.firstSuit && spec.firstSuit !== 'random' && firstSuit !== spec.firstSuit) return false;
+  if (spec.secondSuit && spec.secondSuit !== 'random' && secondSuit !== spec.secondSuit) return false;
+  return true;
+}
+
+function wideCombinations(spec: WideRangeSpec): CardPair[] {
+  const from = normalizeClass(spec.from);
+  const to = normalizeClass(spec.to);
+  // This is the familiar shorthand for the complete 169-class matrix.
+  if ((from === 'AA' && to === '72o') || (from === '72o' && to === 'AA')) {
+    return allCombinations().filter((pair) => filterWideSuits(pair, spec));
+  }
+  const start = HAND_CLASSES.indexOf(from);
+  const end = HAND_CLASSES.indexOf(to);
+  if (start < 0 || end < 0) throw new Error('宽范围端点无效');
+  const lower = Math.min(start, end);
+  const upper = Math.max(start, end);
+  const result: CardPair[] = [];
+  for (const handClass of HAND_CLASSES.slice(lower, upper + 1)) {
+    const suffix = /[so]$/.test(handClass) ? handClass.at(-1)!.toLowerCase() as 's' | 'o' : null;
+    const body = suffix ? handClass.slice(0, -1) : handClass;
+    result.push(...expandClass(body, suffix).filter((pair) => filterWideSuits(pair, spec)));
+  }
+  return uniquePairs(result);
+}
+
+function uniquePairs(pairs: CardPair[]): CardPair[] {
+  const seen = new Map<string, CardPair>();
+  for (const pair of pairs) seen.set(pairKey(pair), pair);
+  return [...seen.values()];
 }
 
 function rankRange(start: string, end: string, suited: 's' | 'o' | null): CardPair[] {
@@ -122,9 +221,27 @@ export const PROFILE_RANGES: Record<Exclude<OpponentProfile, 'random'>, string> 
 
 /** Resolve a range and an optional table image into concrete combinations. */
 export function combinationsForOpponent(spec: OpponentSpec): CardPair[] {
-  if (spec.exact && (spec.range || spec.profile)) {
+  // The advanced UI sends an explicit mode. Resolve it before the legacy
+  // shape below so changing a seat from profile to random cannot leave the
+  // previous profile silently active.
+  if (spec.mode === 'random') return allCombinations();
+  if (spec.mode === 'profile') {
+    const profile = spec.profile && spec.profile !== 'random' ? spec.profile : 'standard';
+    return parseRange(PROFILE_RANGES[profile]);
+  }
+  if (spec.mode === 'wide') {
+    if (!spec.wide) throw new Error('宽范围参数不完整');
+    return wideCombinations(spec.wide);
+  }
+  if (spec.mode === 'narrow') {
+    if (!spec.narrow) throw new Error('窄范围参数不完整');
+    return narrowCombinations(spec.narrow);
+  }
+  if (spec.mode === 'exact' && !spec.exact) throw new Error('精确手牌参数不完整');
+  if (spec.exact && (spec.range || spec.profile || spec.wide || spec.narrow)) {
     throw new Error('精确手牌不能与范围或形象同时设置');
   }
+  if (spec.wide && spec.narrow) throw new Error('宽范围和窄范围不能同时设置');
   if (spec.exact) {
     if (spec.exact.length !== 2) throw new Error('精确手牌必须包含两张牌');
     const first = normalizeCard(spec.exact[0]);
@@ -132,6 +249,8 @@ export function combinationsForOpponent(spec: OpponentSpec): CardPair[] {
     if (first === second) throw new Error('精确手牌不能重复');
     return [[first, second]];
   }
+  if (spec.wide) return wideCombinations(spec.wide);
+  if (spec.narrow) return narrowCombinations(spec.narrow);
   const explicit = spec.range ? parseRange(spec.range) : null;
   if (spec.profile === 'random' || !spec.profile) return explicit ?? allCombinations();
   const profile = parseRange(PROFILE_RANGES[spec.profile]);
@@ -155,3 +274,5 @@ export function allCombinations(): CardPair[] {
 export function pairKeyForCards(pair: CardPair): string {
   return pairKey(pair);
 }
+
+export { HAND_CLASSES };

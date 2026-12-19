@@ -20,8 +20,6 @@ import {
   type EquityMessage,
   type EquityRequest,
   type EquityResult,
-  type OpponentProfile,
-  type OpponentSpec,
 } from '../features/poker/equity';
 import './poker.css';
 
@@ -34,13 +32,6 @@ const SUITS = [
 const RANKS = [...'AKQJT98765432'];
 const STAGES = ['翻牌前', '', '', '翻牌', '转牌', '河牌'];
 const EMPTY_SLOTS: (Card | null)[] = Array(7).fill(null);
-const DEFAULT_OPPONENT: OpponentSpec = { status: 'active', profile: 'random' };
-const PROFILES: { value: OpponentProfile; label: string }[] = [
-  { value: 'random', label: '随机范围' },
-  { value: 'tight', label: '紧手形象' },
-  { value: 'standard', label: '标准形象' },
-  { value: 'aggressive', label: '凶手形象' },
-];
 const formatRank = (rank: string) => (rank === 'T' ? '10' : rank);
 const slotName = (index: number) => (index < 2 ? `手牌 ${index + 1}` : `公共牌 ${index - 1}`);
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
@@ -213,61 +204,6 @@ function EmptyAnalysis({ ready }: { ready: boolean }) {
   );
 }
 
-function OpponentSettings({
-  opponents,
-  onChange,
-}: {
-  opponents: OpponentSpec[];
-  onChange: (index: number, next: OpponentSpec) => void;
-}) {
-  const folded = opponents.filter((opponent) => opponent.status === 'folded').length;
-  return (
-    <details className="poker-opponent-settings" open>
-      <summary>
-        <span>对手设定</span>
-        <small>{folded ? `${folded} 人已弃牌` : '可按座位分别设定'}</small>
-      </summary>
-      <p className="poker-opponent-help">
-        范围支持 AA、AKs、AKo、TT+、22-99 和 AA-27o。输入 AsKd 可指定两张牌，此时形象请选择随机。范围与形象会取交集，弃牌玩家仍会消耗牌。
-      </p>
-      <div className="poker-opponent-list">
-        {opponents.map((opponent, index) => (
-          <div className={`poker-opponent${opponent.status === 'folded' ? ' is-folded' : ''}`} key={index}>
-            <strong>对手 {index + 1}</strong>
-            <select
-              aria-label={`对手 ${index + 1} 状态`}
-              value={opponent.status ?? 'active'}
-              onChange={(event) => onChange(index, {
-                ...opponent,
-                status: event.target.value as OpponentSpec['status'],
-              })}
-            >
-              <option value="active">在局</option>
-              <option value="folded">已弃牌</option>
-            </select>
-            <select
-              aria-label={`对手 ${index + 1} 形象`}
-              value={opponent.profile ?? 'random'}
-              onChange={(event) => onChange(index, {
-                ...opponent,
-                profile: event.target.value as OpponentProfile,
-              })}
-            >
-              {PROFILES.map((profile) => <option key={profile.value} value={profile.value}>{profile.label}</option>)}
-            </select>
-            <input
-              aria-label={`对手 ${index + 1} 手牌范围`}
-              value={opponent.range ?? ''}
-              placeholder="AA, AKs"
-              onChange={(event) => onChange(index, { ...opponent, range: event.target.value || undefined })}
-            />
-          </div>
-        ))}
-      </div>
-    </details>
-  );
-}
-
 function Results({ result }: { result: EquityResult }) {
   const { win, tie, loss, equity, method, trials } = result;
   const end = (win + tie) * 100;
@@ -294,14 +230,18 @@ export function PokerPage() {
   const [cards, setCards] = useState(EMPTY_SLOTS);
   const [active, setActive] = useState(0);
   const [players, setPlayers] = useState(2);
-  const [opponents, setOpponents] = useState<OpponentSpec[]>([{ ...DEFAULT_OPPONENT }]);
   const [suit, setSuit] = useState('s');
   const panel = useRef<HTMLElement>(null);
   const { state, clear, calculate } = useCalculator();
   const hero = cards.slice(0, 2).filter((card): card is Card => !!card);
   const board = cards.slice(2).filter((card): card is Card => !!card);
   const ready = hero.length === 2 && [0, 3, 4, 5].includes(board.length);
+  const maxPlayers = Math.max(2, 1 + Math.floor((52 - hero.length - board.length) / 2));
   const busy = state?.type === 'starting' || state?.type === 'progress';
+
+  useEffect(() => {
+    setPlayers((current) => Math.min(current, maxPlayers));
+  }, [maxPlayers]);
 
   useEffect(() => {
     if (state?.type === 'result' || state?.type === 'error') {
@@ -315,7 +255,6 @@ export function PokerPage() {
     setActive(0);
     setSuit('s');
     setPlayers(2);
-    setOpponents([{ ...DEFAULT_OPPONENT }]);
   }
 
   function selectSlot(index: number) {
@@ -325,9 +264,13 @@ export function PokerPage() {
         const currentBoard = cards.slice(2).filter((card): card is Card => !!card);
         // A flop is one atomic stage. Removing one of its three cards clears
         // the stage instead of leaving an invalid one- or two-card board.
-        const nextBoard = currentBoard.length <= 3
+        const removeBoardIndex = index - 2;
+        // The three flop cards form one stage. Removing any of them also
+        // removes later streets so a turn card cannot become part of a new
+        // flop by shifting left.
+        const nextBoard = currentBoard.length <= 3 || removeBoardIndex < 3
           ? []
-          : currentBoard.filter((_, boardIndex) => boardIndex !== index - 2);
+          : currentBoard.slice(0, removeBoardIndex);
         setCards([...cards.slice(0, 2), ...nextBoard, ...Array(5 - nextBoard.length).fill(null)]);
         setActive(2 + nextBoard.length);
       } else {
@@ -352,17 +295,11 @@ export function PokerPage() {
     clear();
     const nextPlayers = players + delta;
     setPlayers(nextPlayers);
-    setOpponents((current) => Array.from({ length: nextPlayers - 1 }, (_, index) => current[index] ?? { ...DEFAULT_OPPONENT }));
-  }
-
-  function changeOpponent(index: number, next: OpponentSpec) {
-    clear();
-    setOpponents((current) => current.map((opponent, i) => (i === index ? next : opponent)));
   }
 
   function submit() {
     if (busy) return clear();
-    calculate({ hero, board, players, opponents });
+    calculate({ hero, board, players, mode: 'basic' });
   }
 
   return (
@@ -387,11 +324,10 @@ export function PokerPage() {
               <div className="poker-stepper">
                 <button aria-label="减少人数" onClick={() => changePlayers(-1)} disabled={players === 2}><Minus size={16} /></button>
                 <output aria-label="玩家人数">{players}</output>
-                <button aria-label="增加人数" onClick={() => changePlayers(1)} disabled={players === 10}><Plus size={16} /></button>
+                <button aria-label="增加人数" onClick={() => changePlayers(1)} disabled={players >= maxPlayers}><Plus size={16} /></button>
               </div>
             </div>
-            <p>人数包含自己，可分别设置对手形象、范围和弃牌状态</p>
-            <OpponentSettings opponents={opponents} onChange={changeOpponent} />
+            <p>人数包含自己，其余玩家使用随机范围。当前牌面最多支持 {maxPlayers} 人。</p>
             <button className="poker-calculate" disabled={!ready} onClick={submit}>
               {busy ? <><X size={18} />取消计算</> : <><Calculator size={18} />计算胜率</>}
             </button>

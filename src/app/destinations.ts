@@ -48,5 +48,6 @@ export const destinations: Destination[] = [
 export function destinationFor(path: string) {
   const route = path.replace(/\/+$/, '').toLowerCase();
   if (/^\/(songs|metronome)(\/|$)/.test(route)) return destinations.find(city => city.id === 'vienna');
+  if (/^\/poker(\/|$)/.test(route)) return destinations.find(city => city.id === 'vegas');
   return destinations.find(city => city.path === route);
 }

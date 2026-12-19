@@ -41,7 +41,8 @@ test('多人翻牌前采用蒙特卡洛模拟，重置后恢复空牌桌', async
   await page.goto('/poker');
   await expect(button(page, '减少人数')).toBeDisabled();
   for (let i = 2; i < 10; i++) await button(page, '增加人数').click();
-  await expect(button(page, '增加人数')).toBeDisabled();
+  await expect(page.getByLabel('玩家人数', { exact: true })).toHaveText('10');
+  await expect(button(page, '增加人数')).toBeEnabled();
   await selectCards(page, '梅花Q', '红桃K', '计算胜率');
   await expect(page.locator('.poker-method')).toHaveText('蒙特卡洛模拟 · 200,000 次');
   const winRate = parseFloat(await page.locator('.poker-chart strong').innerText());
@@ -76,14 +77,18 @@ test('不完整翻牌不能开始计算，补齐三张后才进入翻牌阶段',
   await expect(button(page, '计算胜率')).toBeEnabled();
 });
 
-test('可为对手设置精确范围，并让弃牌玩家消耗牌但不参与胜负', async ({ page }) => {
-  await page.goto('/poker');
+test('高级场支持窄范围，并让弃牌玩家消耗牌但不参与胜负', async ({ page }) => {
+  await page.goto('/poker/advanced');
   await selectCards(page, '黑桃A', '黑桃K', '黑桃Q', '黑桃J', '黑桃10');
-  const range = page.getByLabel('对手 1 手牌范围');
-  await range.fill('2c3d');
-  await page.getByLabel('对手 1 状态').selectOption('folded');
-  await expect(page.getByText('1 人已弃牌')).toBeVisible();
-  await button(page, '计算胜率').click();
+  const seat = page.locator('.advanced-seat').first();
+  await seat.getByLabel('设定').selectOption('narrow');
+  await seat.getByLabel('第一张点数范围').fill('2');
+  await seat.getByLabel('第二张点数范围').fill('3');
+  await seat.getByLabel('第一张花色').selectOption('c');
+  await seat.getByLabel('第二张花色').selectOption('d');
+  await seat.getByLabel('状态').selectOption('folded');
+  await expect(seat.getByText('已离场，仍占牌')).toBeVisible();
+  await button(page, '计算高级场胜率').click();
   await expect(page.locator('.poker-method')).toHaveText('蒙特卡洛模拟 · 200,000 次');
   await expect(page.locator('.poker-chart strong')).toHaveText('100.00%');
   await expect(page.locator('.poker-results dd').last()).toHaveText('100.00%');
