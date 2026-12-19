@@ -66,6 +66,18 @@ const WIDE_CLASSES = (() => {
   });
 })();
 
+const DEFAULT_WIDE: NonNullable<OpponentSpec['wide']> = {
+  from: WIDE_CLASSES[0],
+  to: WIDE_CLASSES.at(-1)!,
+  suitMode: 'any',
+  firstSuit: 'random',
+  secondSuit: 'random',
+};
+const DEFAULT_NARROW: NonNullable<OpponentSpec['narrow']> = {
+  first: { ranks: ['A'] },
+  second: { ranks: ['K'] },
+};
+
 function normalizeRanks(text: string): string[] {
   const values = [...text.toUpperCase()].filter((rank, index, all) => RANKS.includes(rank) && all.indexOf(rank) === index);
   return values.length ? values : ['A'];
@@ -136,7 +148,7 @@ function CardPicker({ cards, active, onPick, onSuit }: {
 }
 
 function WideControls({ value, onChange }: { value?: OpponentSpec['wide']; onChange: (wide: NonNullable<OpponentSpec['wide']>) => void }) {
-  const wide = value ?? { from: WIDE_CLASSES[0], to: WIDE_CLASSES.at(-1)!, suitMode: 'any' as const, firstSuit: 'random' as const, secondSuit: 'random' as const };
+  const wide = value ?? DEFAULT_WIDE;
   const from = Math.min(WIDE_CLASSES.indexOf(wide.from), WIDE_CLASSES.length - 2);
   const to = Math.max(from + 1, WIDE_CLASSES.indexOf(wide.to));
   return <div className="advanced-mode-controls">
@@ -149,7 +161,7 @@ function WideControls({ value, onChange }: { value?: OpponentSpec['wide']; onCha
 }
 
 function NarrowControls({ value, onChange }: { value?: OpponentSpec['narrow']; onChange: (narrow: NonNullable<OpponentSpec['narrow']>) => void }) {
-  const narrow = value ?? { first: { ranks: ['A'] }, second: { ranks: ['K'] } };
+  const narrow = value ?? DEFAULT_NARROW;
   const cardControl = (which: 'first' | 'second') => {
     const card = narrow[which];
     return <div className="advanced-narrow-card"><strong>第{which === 'first' ? '一' : '二'}张</strong><input aria-label={`第${which === 'first' ? '一' : '二'}张点数范围`} value={card.ranks.join('')} onChange={(event) => onChange({ ...narrow, [which]: { ...card, ranks: normalizeRanks(event.target.value) } })} placeholder={RANK_LABELS} /><select aria-label={`第${which === 'first' ? '一' : '二'}张花色`} value={card.suits?.[0] ?? 'random'} onChange={(event) => onChange({ ...narrow, [which]: { ...card, suits: event.target.value === 'random' ? undefined : [event.target.value as CardSuit] } })}>{SUIT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>;
@@ -159,9 +171,20 @@ function NarrowControls({ value, onChange }: { value?: OpponentSpec['narrow']; o
 
 function Seat({ index, spec, onChange }: { index: number; spec: OpponentSpec; onChange: (next: OpponentSpec) => void }) {
   const mode = spec.mode ?? 'random';
+  function changeMode(nextMode: OpponentMode) {
+    onChange({
+      ...spec,
+      mode: nextMode,
+      range: undefined,
+      exact: undefined,
+      profile: nextMode === 'profile' ? (spec.profile && spec.profile !== 'random' ? spec.profile : 'standard') : spec.profile,
+      wide: nextMode === 'wide' ? (spec.wide ?? DEFAULT_WIDE) : spec.wide,
+      narrow: nextMode === 'narrow' ? (spec.narrow ?? DEFAULT_NARROW) : spec.narrow,
+    });
+  }
   return <article className={`advanced-seat${spec.status === 'folded' ? ' is-folded' : ''}`}>
     <div className="advanced-seat-head"><strong>对手 {index + 1}</strong><span>{spec.status === 'folded' ? '已离场，仍占牌' : '在场'}</span></div>
-    <div className="advanced-seat-row"><label>状态<select value={spec.status ?? 'active'} onChange={(event) => onChange({ ...spec, status: event.target.value as OpponentSpec['status'] })}><option value="active">在场</option><option value="folded">离场</option></select></label><label>设定<select value={mode} onChange={(event) => onChange({ ...spec, mode: event.target.value as OpponentMode, range: undefined, exact: undefined })}>{MODES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label></div>
+    <div className="advanced-seat-row"><label>状态<select value={spec.status ?? 'active'} onChange={(event) => onChange({ ...spec, status: event.target.value as OpponentSpec['status'] })}><option value="active">在场</option><option value="folded">离场</option></select></label><label>设定<select value={mode} onChange={(event) => changeMode(event.target.value as OpponentMode)}>{MODES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label></div>
     {mode === 'profile' && <label className="advanced-inline-label">形象<select value={spec.profile ?? 'standard'} onChange={(event) => onChange({ ...spec, profile: event.target.value as OpponentProfile })}>{PROFILES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}
     {mode === 'wide' && <WideControls value={spec.wide} onChange={(wide) => onChange({ ...spec, mode: 'wide', wide })} />}
     {mode === 'narrow' && <NarrowControls value={spec.narrow} onChange={(narrow) => onChange({ ...spec, mode: 'narrow', narrow })} />}
