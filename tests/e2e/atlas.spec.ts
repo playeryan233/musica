@@ -71,3 +71,21 @@ test('窄屏可从城市列表导航，禁用 WebGL 时仍能旋转', async ({ p
   await page.locator('.city-link[href="/poker"]').click();
   await expect(page.locator('.poker-table')).toBeVisible();
 });
+
+test('首页旅行入口会展开旅游城市并显示导览信息', async ({ page }) => {
+  await page.goto('/');
+  await expect.poll(() => page.locator('.atlas-travel-pin').count()).toBeGreaterThan(0);
+  await page.getByRole('link', { name: /旅行导览/ }).click();
+
+  const panel = page.getByRole('complementary', { name: '旅游导览' });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('heading', { name: '旅行导览' })).toBeVisible();
+  await expect(panel.locator('.travel-city-item')).toHaveCount(10);
+
+  await panel.locator('.travel-city-item').first().click();
+  await expect(panel.getByText('值得去看')).toBeVisible();
+  await expect(panel.getByRole('link', { name: /查看完整导览/ })).toHaveAttribute('href', /\/travel\//);
+
+  await panel.getByRole('button', { name: '关闭旅游导览' }).click();
+  await expect(panel).toHaveCount(0);
+});

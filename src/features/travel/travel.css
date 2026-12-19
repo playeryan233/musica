@@ -1,0 +1,79 @@
+.travel-explorer-panel {
+  position: fixed;
+  z-index: 12;
+  top: 112px;
+  right: clamp(20px, 4vw, 72px);
+  width: min(340px, calc(100vw - 40px));
+  max-height: calc(100svh - 150px);
+  overflow: hidden auto;
+  padding: 20px;
+  border: 1px solid #a5cfff2e;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #101e34f2, #07101eea);
+  box-shadow: 0 20px 70px #0009, 0 0 40px #3d8ef51c;
+  backdrop-filter: blur(18px);
+  pointer-events: auto;
+}
+.travel-panel-head { display: flex; justify-content: space-between; gap: 14px; }
+.travel-panel-head button { flex: 0 0 auto; }
+.travel-panel-kicker, .travel-detail-kicker { display: flex; align-items: center; gap: 7px; color: #ffd28b; font-size: 10px; letter-spacing: .18em; }
+.travel-panel-head h2 { margin: 8px 0 2px; color: #f8fbff; font-size: 24px; }
+.travel-panel-head p { margin: 0; color: #a8bad3; font-size: 12px; }
+.travel-place-summary { margin-top: 18px; padding-top: 16px; border-top: 1px solid #ffffff17; }
+.travel-place-description { margin: 0; color: #d7e0ee; font-size: 13px; line-height: 1.75; }
+.travel-place-facts, .travel-detail-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
+.travel-place-facts div, .travel-detail-facts div { min-width: 0; }
+.travel-place-facts dt, .travel-detail-facts dt { display: flex; align-items: center; gap: 4px; color: #8da3bf; font-size: 10px; }
+.travel-place-facts dd, .travel-detail-facts dd { margin: 4px 0 0; color: #f1f5fb; font-size: 12px; font-weight: 650; }
+.travel-explorer-panel h3 { margin: 16px 0 8px; color: #eef5ff; font-size: 13px; }
+.travel-highlights, .travel-detail-highlights { display: grid; gap: 7px; padding: 0; margin: 0; list-style: none; }
+.travel-highlights li, .travel-detail-highlights li { position: relative; padding-left: 15px; color: #b9c8dc; font-size: 12px; line-height: 1.55; }
+.travel-highlights li::before, .travel-detail-highlights li::before { content: ''; position: absolute; left: 0; top: .65em; width: 5px; height: 5px; border-radius: 50%; background: #ffd28b; box-shadow: 0 0 9px #ffd28b; }
+.travel-detail-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 15px; padding: 9px 12px; border: 1px solid #ffd28b55; border-radius: 9px; color: #ffe0a8; font-size: 12px; background: #ffd28b12; }
+.travel-detail-link:hover { background: #ffd28b22; }
+.travel-city-list-head { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; padding-top: 15px; border-top: 1px solid #ffffff17; }
+.travel-city-list-head h3 { margin: 0; }
+.travel-city-list-head button { display: inline-flex; align-items: center; gap: 2px; width: auto; height: auto; color: #8da3bf; font-size: 10px; }
+.travel-city-list { display: grid; gap: 6px; margin-top: 8px; }
+.travel-city-item { display: flex !important; align-items: center; gap: 9px; width: 100% !important; height: auto !important; min-height: 46px; padding: 7px 8px !important; border: 1px solid transparent !important; border-radius: 10px !important; text-align: left; background: #ffffff06 !important; }
+.travel-city-item:hover, .travel-city-item.is-selected { border-color: #9ecbff38 !important; background: #a9d5ff12 !important; }
+.travel-city-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; }
+.travel-city-item > span:nth-child(2) { display: grid; min-width: 0; flex: 1; }
+.travel-city-item strong { overflow: hidden; color: #f2f6fb; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.travel-city-item small { overflow: hidden; color: #8298b5; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.travel-city-item > svg { color: #7890ad; }
+.atlas-travel-pin { position: absolute; z-index: 1; width: 40px !important; height: 40px !important; transform: translate(-50%, -50%); border-radius: 50% !important; }
+.travel-pin-beacon { width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: var(--tint); box-shadow: 0 0 0 6px color-mix(in srgb, var(--tint) 30%, transparent), 0 0 25px 6px var(--tint); }
+.travel-pin-beacon::before { content: ''; position: absolute; inset: 3px; border: 1px solid var(--tint); border-radius: 50%; animation: travel-pin-pulse 2.6s ease-out infinite; }
+@keyframes travel-pin-pulse { from { opacity: 1; scale: .6; } to { opacity: 0; scale: 1.55; } }
+.atlas-travel-pin.is-selected .travel-pin-beacon { scale: 1.25; box-shadow: 0 0 0 8px color-mix(in srgb, var(--tint) 35%, transparent), 0 0 34px 10px var(--tint); }
+.travel-pin-label { position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 160px; overflow: hidden; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--tint) 58%, transparent); border-radius: 999px; color: #f5f9ff; background: #07101dea; font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.atlas-travel-pin:not(:hover):not(.is-selected) .travel-pin-label { opacity: .72; }
+.travel-detail-page { min-height: 100%; padding: 28px clamp(22px, 7vw, 110px) 70px; color: #eaf2ff; background: radial-gradient(circle at 75% 5%, #163966 0, transparent 38%), #050b15; }
+.travel-detail-header { display: flex; justify-content: space-between; align-items: center; }
+.travel-detail-header .site-brand { color: #f3f7ff; }
+.travel-back-link { display: inline-flex; align-items: center; gap: 7px; color: #b7c9df; font-size: 13px; }
+.travel-back-link:hover { color: #fff; }
+.travel-detail-content { width: min(760px, 100%); margin: 13vh auto 0; }
+.travel-detail-content h1 { margin: 10px 0 0; color: #fff; font-size: clamp(42px, 8vw, 88px); letter-spacing: -.06em; line-height: 1; }
+.travel-detail-english { margin: 8px 0 0; color: #8197b4; font-size: 15px; letter-spacing: .18em; text-transform: uppercase; }
+.travel-detail-summary { max-width: 630px; margin: 26px 0 0; color: #d2deee; font-size: 18px; line-height: 1.75; }
+.travel-detail-facts { max-width: 580px; margin: 34px 0 48px; gap: 20px; }
+.travel-detail-facts div { padding: 14px 16px; border: 1px solid #ffffff17; border-radius: 13px; background: #ffffff07; }
+.travel-detail-facts dd { font-size: 14px; }
+.travel-detail-content h2 { color: #fff; font-size: 21px; }
+.travel-detail-highlights { gap: 13px; }
+.travel-detail-highlights li { color: #c0d0e3; font-size: 15px; }
+.travel-detail-source { margin-top: 42px; color: #7188a6; font-size: 11px; }
+.travel-detail-status { width: min(760px, 100%); margin: 20vh auto; color: #b7c9df; text-align: center; }
+.travel-detail-status a { color: #ffd28b; }
+@media (max-width: 760px) {
+  .travel-explorer-panel { top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; max-height: min(64svh, 570px); padding: 16px; border-radius: 17px; }
+  .travel-panel-head h2 { font-size: 21px; }
+  .travel-place-facts { gap: 5px; }
+  .travel-place-facts dd { font-size: 11px; }
+  .travel-detail-page { padding: 20px 20px 50px; }
+  .travel-detail-content { margin-top: 17vh; }
+  .travel-detail-content h1 { font-size: 54px; }
+  .travel-detail-summary { font-size: 16px; }
+}

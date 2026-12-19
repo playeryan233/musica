@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { Link } from 'react-router-dom';
 import { Focus, Minus, Plus } from 'lucide-react';
 import { destinations } from '../../app/destinations';
+import type { TravelPlace } from '../travel/types';
 import { initialView, project, wrapLongitude, type Point } from './geometry';
 import { loadTextures, renderer } from './render';
 
@@ -14,20 +15,46 @@ interface GlobeProps {
   sun: Point;
   active: string;
   onActive: (id: string) => void;
+  travelPlaces: TravelPlace[];
+  spotlightTravelIds: string[];
+  travelMode: boolean;
+  selectedTravelId: string | null;
+  onTravelSelect: (place: TravelPlace) => void;
+  onExitTravel: () => void;
 }
 
-export function Globe({ sun, active, onActive }: GlobeProps) {
+export function Globe({
+  sun,
+  active,
+  onActive,
+  travelPlaces,
+  spotlightTravelIds,
+  travelMode,
+  selectedTravelId,
+  onTravelSelect,
+  onExitTravel,
+}: GlobeProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState(initialView);
   const [ratio, setRatio] = useState(1);
   const [moving, setMoving] = useState(false);
+  const [transitioning, setTransitioning] = useState(false);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [revision, refresh] = useState(0);
   const drag = useRef<{ x: number; y: number; view: Point; id: number } | null>(null);
   const engine = useRef<ReturnType<typeof renderer> | null>(null);
   const frame = useRef(0);
+  const transitionFrame = useRef(0);
+  const viewRef = useRef(view);
+  const ratioRef = useRef(ratio);
+  const travelModeRef = useRef(false);
+  const focusedTravelId = useRef<string | null>(null);
+  const savedTravelView = useRef<{ view: Point; ratio: number } | null>(null);
   const [width, setWidth] = useState(0);
+
+  useEffect(() => { viewRef.current = view; }, [view]);
+  useEffect(() => { ratioRef.current = ratio; }, [ratio]);
 
   useEffect(() => {
     const node = canvas.current!;
@@ -66,7 +93,58 @@ export function Globe({ sun, active, onActive }: GlobeProps) {
     setView({ lon: wrapLongitude(from.lon - dx), lat: clamp(from.lat + dy, -89, 89) });
   }
 
+  function animateTo(target: Point, targetRatio: number) {
+    cancelAnimationFrame(transitionFrame.current);
+    const start = viewRef.current;
+    const startRatio = ratioRef.current;
+    const longitudeDelta = wrapLongitude(target.lon - start.lon);
+    const started = performance.now();
+    const duration = 540;
+    setTransitioning(true);
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - started) / duration);
+      const eased = 1 - (1 - progress) ** 3;
+      const next = {
+        lon: wrapLongitude(start.lon + longitudeDelta * eased),
+        lat: start.lat + (target.lat - start.lat) * eased,
+      };
+      const nextRatio = startRatio + (targetRatio - startRatio) * eased;
+      viewRef.current = next;
+      ratioRef.current = nextRatio;
+      setView(next);
+      setRatio(nextRatio);
+      if (progress < 1) transitionFrame.current = requestAnimationFrame(tick);
+      else setTransitioning(false);
+    };
+    transitionFrame.current = requestAnimationFrame(tick);
+  }
+
+  useEffect(() => {
+    const wasTravelMode = travelModeRef.current;
+    const selected = selectedTravelId
+      ? travelPlaces.find((place) => place.id === selectedTravelId)
+      : undefined;
+    if (travelMode && !wasTravelMode) {
+      savedTravelView.current = { view: viewRef.current, ratio: ratioRef.current };
+      if (!selected) animateTo(viewRef.current, Math.min(maxRatio(), 1.38));
+    }
+    if (travelMode && selected && focusedTravelId.current !== selected.id) {
+      animateTo({ lon: selected.lon, lat: selected.lat }, Math.min(maxRatio(), 1.38));
+      focusedTravelId.current = selected.id;
+    }
+    if (!travelMode && wasTravelMode) {
+      const restore = savedTravelView.current ?? { view: initialView, ratio: 1 };
+      focusedTravelId.current = null;
+      animateTo(restore.view, restore.ratio);
+      savedTravelView.current = null;
+    }
+    travelModeRef.current = travelMode;
+  }, [travelMode, selectedTravelId, travelPlaces]);
+
+  useEffect(() => () => cancelAnimationFrame(transitionFrame.current), []);
+
   function pointerMove(e: PointerEvent<HTMLCanvasElement>) {
+    if (transitioning) return;
     const start = drag.current;
     if (!start || start.id !== e.pointerId) return;
     const speed = 150 / width;
@@ -78,8 +156,12 @@ export function Globe({ sun, active, onActive }: GlobeProps) {
 
   function reset() {
     cancelAnimationFrame(frame.current);
+    savedTravelView.current = { view: initialView, ratio: 1 };
     setRatio(1);
     setView(initialView);
+    viewRef.current = initialView;
+    ratioRef.current = 1;
+    if (travelMode) onExitTravel();
   }
 
   function zoom(scale: number) {
@@ -89,7 +171,7 @@ export function Globe({ sun, active, onActive }: GlobeProps) {
   useEffect(() => {
     const node = canvas.current!;
     const wheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey || compact.matches) return;
+      if (transitioning || event.ctrlKey || event.metaKey || compact.matches) return;
       event.preventDefault();
       zoom(Math.exp(-clamp(event.deltaY, -100, 100) * .0015));
     };
@@ -100,7 +182,11 @@ export function Globe({ sun, active, onActive }: GlobeProps) {
       node.removeEventListener('wheel', wheel);
       compact.removeEventListener('change', resize);
     };
-  }, []);
+  }, [transitioning]);
+
+  const visibleTravelPlaces = travelMode
+    ? travelPlaces
+    : travelPlaces.filter((place) => spotlightTravelIds.includes(place.id));
 
   return (
     <div className="atlas-stage">
@@ -114,6 +200,7 @@ export function Globe({ sun, active, onActive }: GlobeProps) {
             const delta: Record<string, [number, number]> = {
               ArrowLeft: [-15, 0], ArrowRight: [15, 0], ArrowUp: [0, -15], ArrowDown: [0, 15],
             };
+            if (transitioning) return;
             if (delta[e.key]) rotate(view, ...delta[e.key]);
             else if (e.key === 'Home') reset();
             else if (e.key === '+' || e.key === '=') zoom(1.16);
@@ -122,7 +209,7 @@ export function Globe({ sun, active, onActive }: GlobeProps) {
             e.preventDefault();
           }}
           onPointerDown={e => {
-            if (!e.isPrimary || e.button !== 0) return;
+            if (transitioning || !e.isPrimary || e.button !== 0) return;
             e.currentTarget.setPointerCapture(e.pointerId);
             drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, view };
             setMoving(true);
@@ -146,6 +233,29 @@ export function Globe({ sun, active, onActive }: GlobeProps) {
               <span className="pin-beacon" />
               <span className="pin-label"><city.icon size={16} fill="currentColor" />{city.name}</span>
             </Link>
+          );
+        })}
+        {visibleTravelPlaces.map((place) => {
+          const { x, y, z } = project(place, view);
+          if (z < .025) return null;
+          const travelId = `travel:${place.id}`;
+          const showLabel = spotlightTravelIds.includes(place.id) || selectedTravelId === place.id || active === travelId;
+          return (
+            <button
+              key={place.id}
+              type="button"
+              aria-label={`${place.name}旅游导览`}
+              className={'atlas-travel-pin' + (selectedTravelId === place.id ? ' is-selected' : '')}
+              style={{ left: (1 + x) * 50 + '%', top: (1 - y) * 50 + '%', '--tint': place.accent } as CSSProperties}
+              onMouseEnter={() => onActive(travelId)}
+              onMouseLeave={() => onActive('')}
+              onFocus={() => onActive(travelId)}
+              onBlur={() => onActive('')}
+              onClick={() => onTravelSelect(place)}
+            >
+              <span className="travel-pin-beacon" />
+              {showLabel && <span className="travel-pin-label">{place.name}</span>}
+            </button>
           );
         })}
       </div>

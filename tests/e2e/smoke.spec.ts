@@ -22,6 +22,7 @@ const routes = [
   { path: '/poker', text: '德州扑克胜率计算器' },
   { path: '/songs', text: '搜索歌曲' },
   { path: '/metronome', text: '独立节拍器' },
+  { path: '/travel/beijing', text: '北京' },
   { path: '/nope', text: '页面不存在' },
 ];
 

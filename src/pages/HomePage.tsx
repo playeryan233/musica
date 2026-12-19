@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowUpRight, Clock3, Info, Maximize, Minimize, Moon, Mouse, Sun, X } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowUpRight, Clock3, Info, MapPinned, Maximize, Minimize, Moon, Mouse, Sun, X } from 'lucide-react';
 import { destinations } from '../app/destinations';
 import { Globe } from '../features/globe/Globe';
 import { Skyline } from '../features/globe/Skyline';
-import { project, subsolarPoint } from '../features/globe/geometry';
+import { initialView, project, subsolarPoint } from '../features/globe/geometry';
+import { TravelExplorerPanel } from '../features/travel/TravelExplorerPanel';
+import { TravelRepository } from '../features/travel/travelRepository';
+import { sampleSpacedPlaces } from '../features/travel/travelSampling';
+import type { TravelPlace } from '../features/travel/types';
 import { BrandLogo } from '../shared/BrandLogo';
 import { clockTime, useNow } from '../shared/time';
 import './atlas.css';
+import '../features/travel/travel.css';
 
 const dateLabel = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long' });
 const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' });
@@ -61,7 +66,42 @@ export function HomePage() {
   const minute = Math.floor(now.getTime() / 60000);
   const sun = useMemo(() => subsolarPoint(new Date(minute * 60000)), [minute]);
   const [active, setActive] = useState('');
+  const [travelPlaces, setTravelPlaces] = useState<TravelPlace[]>([]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const travelMode = searchParams.get('travel') === '1';
+  const selectedTravelId = searchParams.get('city');
+  const selectedTravel = travelPlaces.find((place) => place.id === selectedTravelId) ?? null;
+  const spotlightTravel = useMemo(() => {
+    const frontPlaces = travelPlaces.filter((place) => project(place, initialView).z > .025);
+    return sampleSpacedPlaces(frontPlaces.length >= 2 ? frontPlaces : travelPlaces, 4);
+  }, [travelPlaces]);
   const clock = clockTime(now, undefined, true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    TravelRepository.fetchManifest(controller.signal)
+      .then((manifest) => setTravelPlaces(TravelRepository.publishedPlaces(manifest)))
+      .catch(() => {
+        if (!controller.signal.aborted) setTravelPlaces([]);
+      });
+    return () => controller.abort();
+  }, []);
+
+  function openTravel(place?: TravelPlace) {
+    const next = new URLSearchParams(searchParams);
+    next.set('travel', '1');
+    if (place) next.set('city', place.id);
+    else next.delete('city');
+    setSearchParams(next);
+  }
+
+  function closeTravel() {
+    const next = new URLSearchParams(searchParams);
+    next.delete('travel');
+    next.delete('city');
+    setSearchParams(next);
+  }
+
   return (
     <main className="atlas">
       <AtlasHeader />
@@ -93,10 +133,41 @@ export function HomePage() {
               </Link>
             );
           })}
+          <Link
+            to="?travel=1"
+            className={'city-link travel-entry' + (travelMode ? ' active' : '')}
+            style={{ '--tint': '#ffd28b' } as CSSProperties}
+            onMouseEnter={() => setActive('travel-entry')}
+            onMouseLeave={() => setActive('')}
+            onFocus={() => setActive('travel-entry')}
+            onBlur={() => setActive('')}
+          >
+            <div className="city-name"><span className="city-icon"><MapPinned size={20} /></span>旅行导览</div>
+            <span className="city-title">{travelPlaces.length ? `探索 ${travelPlaces.length} 个旅游城市` : '发现下一站去哪里'}</span>
+            <ArrowUpRight className="city-enter" size={19} />
+          </Link>
         </nav>
       </div>
-      <Globe sun={sun} active={active} onActive={setActive} />
-      <div className="atlas-hint"><Mouse size={17}/><span>拖动旋转</span><i/>滚轮缩放<i/>点击城市进入</div>
+      <Globe
+        sun={sun}
+        active={active}
+        onActive={setActive}
+        travelPlaces={travelPlaces}
+        spotlightTravelIds={spotlightTravel.map((place) => place.id)}
+        travelMode={travelMode}
+        selectedTravelId={selectedTravelId}
+        onTravelSelect={openTravel}
+        onExitTravel={closeTravel}
+      />
+      {travelMode && travelPlaces.length > 0 && (
+        <TravelExplorerPanel
+          places={travelPlaces}
+          selected={selectedTravel}
+          onSelect={openTravel}
+          onClose={closeTravel}
+        />
+      )}
+      <div className="atlas-hint"><Mouse size={17}/><span>{travelMode ? '选择城市查看导览' : '拖动旋转'}</span><i/>{travelMode ? '点击城市或列表' : '滚轮缩放'}<i/>{travelMode ? '关闭面板返回概览' : '点击城市进入'}</div>
     </main>
   );
 }
