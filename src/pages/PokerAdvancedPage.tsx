@@ -31,6 +31,13 @@ const MODES: { value: OpponentMode; label: string }[] = [
   { value: 'wide', label: '宽范围' },
   { value: 'narrow', label: '窄范围' },
 ];
+const MODE_DESCRIPTIONS: Record<OpponentMode, string> = {
+  random: '不设限制',
+  profile: '按常见形象',
+  wide: '牌力区间',
+  narrow: '逐张限定',
+  exact: '已知手牌',
+};
 const PROFILES: { value: OpponentProfile; label: string }[] = [
   { value: 'tight', label: '紧手' },
   { value: 'standard', label: '标准' },
@@ -93,11 +100,28 @@ function DualRangeSlider({ labels, from, to, ariaLabel, onChange }: {
   const max = Math.max(1, labels.length - 1);
   const safeFrom = Math.max(0, Math.min(from, max));
   const safeTo = Math.max(safeFrom, Math.min(to, max));
-  return <div className="advanced-range-slider">
+  return <div className={`advanced-range-slider${safeFrom === safeTo ? ' is-collapsed' : ''}`}>
     <div className="advanced-range-track"><span style={{ left: `${safeFrom / max * 100}%`, width: `${(safeTo - safeFrom) / max * 100}%` }} /></div>
     <input className="advanced-range-from" type="range" min={0} max={max} value={safeFrom} aria-label={`${ariaLabel}起点`} onChange={(event) => onChange(Math.min(Number(event.target.value), safeTo), safeTo)} />
     <input className="advanced-range-to" type="range" min={0} max={max} value={safeTo} aria-label={`${ariaLabel}终点`} onChange={(event) => onChange(safeFrom, Math.max(Number(event.target.value), safeFrom))} />
   </div>;
+}
+
+function ChoiceGroup({ label, value, options, onChange, className = '' }: {
+  label: string;
+  value: string;
+  options: readonly { value: string; label: string; description?: string }[];
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  return <fieldset className={`advanced-choice-group ${className}`} aria-label={label}>
+    <legend>{label}</legend>
+    <div className="advanced-choice-options">
+      {options.map((option) => <button key={option.value} type="button" className="advanced-choice-button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>
+        <span>{option.label}</span>{option.description && <small>{option.description}</small>}
+      </button>)}
+    </div>
+  </fieldset>;
 }
 
 function useAdvancedCalculator() {
@@ -170,9 +194,9 @@ function WideControls({ value, onChange }: { value?: OpponentSpec['wide']; onCha
   const to = Math.max(from, WIDE_CLASSES.indexOf(wide.to));
   return <div className="advanced-mode-controls">
     <label className="advanced-range-field"><span>牌力范围</span><output>{WIDE_CLASSES[from]} – {WIDE_CLASSES[to]}</output><DualRangeSlider labels={WIDE_CLASSES} from={from} to={to} ariaLabel="牌力范围" onChange={(nextFrom, nextTo) => onChange({ ...wide, from: WIDE_CLASSES[nextFrom], to: WIDE_CLASSES[nextTo] })} /></label>
-    <label>花色关系<select value={wide.suitMode ?? 'any'} onChange={(event) => onChange({ ...wide, suitMode: event.target.value as NonNullable<typeof wide.suitMode> })}><option value="any">随机</option><option value="suited">只要同花</option><option value="offsuit">只要不同花</option></select></label>
-    <label>第一张花色<select value={wide.firstSuit ?? 'random'} onChange={(event) => onChange({ ...wide, firstSuit: event.target.value as NonNullable<typeof wide.firstSuit> })}>{SUIT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-    <label>第二张花色<select value={wide.secondSuit ?? 'random'} onChange={(event) => onChange({ ...wide, secondSuit: event.target.value as NonNullable<typeof wide.secondSuit> })}>{SUIT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+    <ChoiceGroup label="花色关系" value={wide.suitMode ?? 'any'} className="advanced-choice-compact" options={[{ value: 'any', label: '随机' }, { value: 'suited', label: '同花' }, { value: 'offsuit', label: '不同花' }]} onChange={(value) => onChange({ ...wide, suitMode: value as NonNullable<typeof wide.suitMode> })} />
+    <ChoiceGroup label="第一张花色" value={wide.firstSuit ?? 'random'} className="advanced-choice-compact" options={SUIT_OPTIONS} onChange={(value) => onChange({ ...wide, firstSuit: value as NonNullable<typeof wide.firstSuit> })} />
+    <ChoiceGroup label="第二张花色" value={wide.secondSuit ?? 'random'} className="advanced-choice-compact" options={SUIT_OPTIONS} onChange={(value) => onChange({ ...wide, secondSuit: value as NonNullable<typeof wide.secondSuit> })} />
   </div>;
 }
 
@@ -182,7 +206,7 @@ function NarrowControls({ value, onChange }: { value?: OpponentSpec['narrow']; o
     const card = narrow[which];
     const [from, to] = rankBounds(card.ranks);
     const label = `第${which === 'first' ? '一' : '二'}张点数`;
-    return <div className="advanced-narrow-card"><strong>{label}</strong><output>{RANKS[from]} – {RANKS[to]}</output><DualRangeSlider labels={RANKS} from={from} to={to} ariaLabel={label} onChange={(nextFrom, nextTo) => onChange({ ...narrow, [which]: { ...card, ranks: RANKS.slice(nextFrom, nextTo + 1) } })} /><select aria-label={`第${which === 'first' ? '一' : '二'}张花色`} value={card.suits?.[0] ?? 'random'} onChange={(event) => onChange({ ...narrow, [which]: { ...card, suits: event.target.value === 'random' ? undefined : [event.target.value as CardSuit] } })}>{SUIT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>;
+    return <div className="advanced-narrow-card"><div className="advanced-narrow-head"><strong>{label}</strong><output>{RANKS[from]} – {RANKS[to]}</output></div><DualRangeSlider labels={RANKS} from={from} to={to} ariaLabel={label} onChange={(nextFrom, nextTo) => onChange({ ...narrow, [which]: { ...card, ranks: RANKS.slice(nextFrom, nextTo + 1) } })} /><ChoiceGroup label={`${label}花色`} value={card.suits?.[0] ?? 'random'} className="advanced-choice-compact" options={SUIT_OPTIONS} onChange={(value) => onChange({ ...narrow, [which]: { ...card, suits: value === 'random' ? undefined : [value as CardSuit] } })} /></div>;
   };
   return <div className="advanced-mode-controls narrow-controls">{cardControl('first')}{cardControl('second')}</div>;
 }
@@ -236,10 +260,10 @@ function SeatEditor({ index, spec, onChange, onClose }: {
       </header>
       <p className="advanced-dialog-help">设置这名选手的在场状态和起手牌范围，计算时会自动扣除已知牌。</p>
       <div className="advanced-dialog-basics">
-        <label>状态<select value={spec.status ?? 'active'} onChange={(event) => onChange({ ...spec, status: event.target.value as OpponentSpec['status'] })}><option value="active">在场</option><option value="folded">离场，仍占用牌</option></select></label>
-        <label>范围类型<select value={mode} onChange={(event) => changeMode(event.target.value as OpponentMode)}>{MODES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+        <ChoiceGroup label="状态" value={spec.status ?? 'active'} className="advanced-choice-compact" options={[{ value: 'active', label: '在场' }, { value: 'folded', label: '离场', description: '仍占用牌' }]} onChange={(value) => onChange({ ...spec, status: value as OpponentSpec['status'] })} />
+        <ChoiceGroup label="范围类型" value={mode} className="advanced-mode-options" options={MODES.map((item) => ({ ...item, description: MODE_DESCRIPTIONS[item.value] }))} onChange={(value) => changeMode(value as OpponentMode)} />
       </div>
-      {mode === 'profile' && <label className="advanced-inline-label">选手形象<select value={spec.profile ?? 'standard'} onChange={(event) => onChange({ ...spec, profile: event.target.value as OpponentProfile })}>{PROFILES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}
+      {mode === 'profile' && <ChoiceGroup label="选手形象" value={spec.profile ?? 'standard'} className="advanced-profile-options" options={PROFILES.map((item) => ({ ...item, description: item.value === 'tight' ? '强牌为主' : item.value === 'aggressive' ? '主动参与' : '常见范围' }))} onChange={(value) => onChange({ ...spec, profile: value as OpponentProfile })} />}
       {mode === 'wide' && <WideControls value={spec.wide} onChange={(wide) => onChange({ ...spec, mode: 'wide', wide })} />}
       {mode === 'narrow' && <NarrowControls value={spec.narrow} onChange={(narrow) => onChange({ ...spec, mode: 'narrow', narrow })} />}
       <div className="advanced-dialog-footer"><button type="button" className="advanced-dialog-done" onClick={onClose}>完成设置</button></div>

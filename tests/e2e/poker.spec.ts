@@ -87,12 +87,13 @@ test('高级场支持窄范围，并让弃牌玩家消耗牌但不参与胜负',
   await seat.getByRole('button', { name: '编辑对手 1' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel('范围类型').selectOption('narrow');
+  await expect(dialog.locator('select')).toHaveCount(0);
+  await dialog.getByRole('group', { name: '范围类型' }).getByRole('button', { name: '窄范围' }).click();
   await expect(dialog.getByLabel('第一张点数起点')).toBeVisible();
   await expect(dialog.getByLabel('第一张点数终点')).toBeVisible();
-  await dialog.getByLabel('第一张花色').selectOption('c');
-  await dialog.getByLabel('第二张花色').selectOption('d');
-  await dialog.getByLabel('状态').selectOption('folded');
+  await dialog.getByRole('group', { name: '第一张点数花色' }).getByRole('button', { name: '梅花' }).click();
+  await dialog.getByRole('group', { name: '第二张点数花色' }).getByRole('button', { name: '方块' }).click();
+  await dialog.getByRole('group', { name: '状态' }).getByRole('button', { name: '离场' }).click();
   await dialog.getByRole('button', { name: '完成设置' }).click();
   await expect(seat.getByText('已离场')).toBeVisible();
   await calculate.click();
