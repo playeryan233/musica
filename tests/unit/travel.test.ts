@@ -64,7 +64,7 @@ describe('TravelRepository', () => {
       json: async () => ({ schemaVersion: 1, places: [place('fresh', 30, 110)] }),
     } as Response);
     await TravelRepository.fetchManifest();
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('travel/index.json'), expect.objectContaining({ cache: 'no-store' }));
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/travel\/index\.json\?v=\d+/), expect.objectContaining({ cache: 'no-store' }));
   });
 });
 

@@ -89,7 +89,9 @@ function isTravelPlace(value: unknown): value is TravelPlace {
 
 export class TravelRepository {
   static async fetchManifest(signal?: AbortSignal): Promise<TravelManifest> {
-    const response = await fetch(resolveAssetUrl('travel/index.json'), { signal, cache: 'no-store' });
+    const path = resolveAssetUrl('travel/index.json');
+    const separator = path.includes('?') ? '&' : '?';
+    const response = await fetch(`${path}${separator}v=${Date.now()}`, { signal, cache: 'no-store' });
     if (!response.ok) throw new Error(`旅游地点清单加载失败（HTTP ${response.status}）`);
     return TravelRepository.parseManifest(await response.json());
   }
