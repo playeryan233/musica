@@ -11,11 +11,12 @@ const BUDGET_LABELS: Record<TravelPlace['budget'], string> = {
 interface TravelExplorerPanelProps {
   places: TravelPlace[];
   selected: TravelPlace | null;
+  updatedAt: string | null;
   onSelect: (place: TravelPlace) => void;
   onClose: () => void;
 }
 
-export function TravelExplorerPanel({ places, selected, onSelect, onClose }: TravelExplorerPanelProps) {
+export function TravelExplorerPanel({ places, selected, updatedAt, onSelect, onClose }: TravelExplorerPanelProps) {
   return (
     <aside className="travel-explorer-panel" aria-label="旅游导览">
       <header className="travel-panel-head">
@@ -46,7 +47,10 @@ export function TravelExplorerPanel({ places, selected, onSelect, onClose }: Tra
       )}
 
       <div className="travel-city-list-head">
-        <h3>全部城市</h3>
+        <div>
+          <h3>全部城市</h3>
+          {updatedAt && <small className="travel-data-updated">数据更新于 {updatedAt}</small>}
+        </div>
       </div>
       <div className="travel-city-list">
         {places.map((place) => (

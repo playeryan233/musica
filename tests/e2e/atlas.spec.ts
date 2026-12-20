@@ -82,10 +82,17 @@ test('首页旅行入口会展开旅游城市并显示导览信息', async ({ pa
   await expect(panel.getByRole('heading', { name: '旅行导览' })).toBeVisible();
   await expect(panel.locator('.travel-city-item')).toHaveCount(10);
 
-  await panel.locator('.travel-city-item').first().click();
+  await panel.getByRole('button', { name: /北京/ }).click();
   await expect(panel.getByText('值得去看')).toBeVisible();
   await expect(panel.getByRole('link', { name: /查看完整导览/ })).toHaveAttribute('href', /\/travel\//);
 
-  await panel.getByRole('button', { name: '关闭旅游导览' }).click();
-  await expect(panel).toHaveCount(0);
+  await panel.getByRole('link', { name: /查看完整导览/ }).click();
+  await expect(page.getByRole('heading', { name: '北京' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '必打卡景点' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '当地美食' })).toBeVisible();
+
+  await page.getByRole('link', { name: '返回地球', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: '旅游导览' })).toBeVisible();
+  await page.getByRole('button', { name: '关闭旅游导览' }).click();
+  await expect(page.getByRole('complementary', { name: '旅游导览' })).toHaveCount(0);
 });

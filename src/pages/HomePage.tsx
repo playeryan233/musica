@@ -67,6 +67,7 @@ export function HomePage() {
   const sun = useMemo(() => subsolarPoint(new Date(minute * 60000)), [minute]);
   const [active, setActive] = useState('');
   const [travelPlaces, setTravelPlaces] = useState<TravelPlace[]>([]);
+  const [travelUpdatedAt, setTravelUpdatedAt] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const travelMode = searchParams.get('travel') === '1';
   const selectedTravelId = searchParams.get('city');
@@ -78,13 +79,29 @@ export function HomePage() {
   const clock = clockTime(now, undefined, true);
 
   useEffect(() => {
-    const controller = new AbortController();
-    TravelRepository.fetchManifest(controller.signal)
-      .then((manifest) => setTravelPlaces(TravelRepository.publishedPlaces(manifest)))
-      .catch(() => {
-        if (!controller.signal.aborted) setTravelPlaces([]);
-      });
-    return () => controller.abort();
+    let controller: AbortController | null = null;
+    const loadManifest = () => {
+      controller?.abort();
+      const requestController = new AbortController();
+      controller = requestController;
+      TravelRepository.fetchManifest(requestController.signal)
+        .then((manifest) => {
+          setTravelPlaces(TravelRepository.publishedPlaces(manifest));
+          setTravelUpdatedAt(manifest.generatedAt ?? null);
+        })
+        .catch(() => {
+          if (!requestController.signal.aborted) {
+            setTravelPlaces([]);
+            setTravelUpdatedAt(null);
+          }
+        });
+    };
+    loadManifest();
+    const refreshTimer = window.setInterval(loadManifest, 5 * 60 * 1000);
+    return () => {
+      controller?.abort();
+      window.clearInterval(refreshTimer);
+    };
   }, []);
 
   function openTravel(place?: TravelPlace) {
@@ -163,6 +180,7 @@ export function HomePage() {
         <TravelExplorerPanel
           places={travelPlaces}
           selected={selectedTravel}
+          updatedAt={travelUpdatedAt}
           onSelect={openTravel}
           onClose={closeTravel}
         />

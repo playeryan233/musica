@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { TravelRepository } from '../../src/features/travel/travelRepository';
 import { distanceDegrees, sampleSpacedPlaces } from '../../src/features/travel/travelSampling';
 import type { TravelPlace } from '../../src/features/travel/types';
@@ -25,6 +27,8 @@ const place = (id: string, lat: number, lon: number): TravelPlace => ({
 });
 
 describe('TravelRepository', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('accepts a valid travel manifest and filters drafts', () => {
     const manifest = TravelRepository.parseManifest({
       schemaVersion: 1,
@@ -42,6 +46,25 @@ describe('TravelRepository', () => {
       schemaVersion: 1,
       places: [place('same', 30, 110), place('same', 40, 120)],
     })).toThrow();
+  });
+
+  it('accepts the committed v2 catalog and its document-derived details', () => {
+    const catalog = JSON.parse(readFileSync(resolve(process.cwd(), 'public/travel/index.json'), 'utf8')) as unknown;
+    const manifest = TravelRepository.parseManifest(catalog);
+    const beijing = TravelRepository.findById(manifest, 'beijing');
+    expect(manifest.schemaVersion).toBe(2);
+    expect(manifest.sourceDocument?.name).toContain('旅游地点输出协议');
+    expect(beijing?.attractions).toHaveLength(3);
+    expect(beijing?.foods).toHaveLength(3);
+  });
+
+  it('bypasses browser caches so a replaced catalog can be read', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ schemaVersion: 1, places: [place('fresh', 30, 110)] }),
+    } as Response);
+    await TravelRepository.fetchManifest();
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('travel/index.json'), expect.objectContaining({ cache: 'no-store' }));
   });
 });
 
