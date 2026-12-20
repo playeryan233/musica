@@ -70,6 +70,12 @@ export function SiteHeader() {
           <NavLink to="/metronome">节拍器</NavLink>
         </nav>
       )}
+      {city.id === 'vegas' && (
+        <nav className="site-nav" aria-label="扑克导航">
+          <NavLink to="/poker">普通场</NavLink>
+          <NavLink to="/poker/advanced">高级场</NavLink>
+        </nav>
+      )}
       {city.id === 'vienna' && <AppearanceMenu />}
       <CityClock name={city.english} zone={city.zone} />
     </header>

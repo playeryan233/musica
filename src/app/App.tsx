@@ -8,6 +8,7 @@ import { destinationFor, destinations } from './destinations';
 const MetronomePage = lazy(() => import('../pages/MetronomePage').then(m => ({ default: m.MetronomePage })));
 const SongsPage = lazy(() => import('../pages/SongsPage').then(m => ({ default: m.SongsPage })));
 const TravelPlacePage = lazy(() => import('../pages/TravelPlacePage').then(m => ({ default: m.TravelPlacePage })));
+const PokerAdvancedPage = lazy(() => import('../pages/PokerAdvancedPage').then(m => ({ default: m.PokerAdvancedPage })));
 
 function NotFound() {
   return (
@@ -45,6 +46,7 @@ const router = createBrowserRouter(
       { path: '/songs/:songId?', element: <SongsPage /> },
       { path: '/metronome', element: <MetronomePage /> },
       { path: '/travel/:placeId', element: <TravelPlacePage /> },
+      { path: '/poker/advanced', element: <PokerAdvancedPage /> },
       { path: '*', element: <NotFound /> },
     ],
   }],

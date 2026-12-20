@@ -4,8 +4,55 @@ export type Card = string;
 export interface EquityRequest {
   hero: Card[];
   board: Card[];
+  /** Basic mode has no table-size preset. Advanced mode is limited to 2–8 seats. */
+  mode?: 'basic' | 'advanced';
   /** Total seated players, including the hero. */
-  players: number;
+  players?: number;
+  /** Optional seat-by-seat constraints. When present, this replaces random opponents. */
+  opponents?: OpponentSpec[];
+}
+
+export type OpponentStatus = 'active' | 'folded';
+export type OpponentProfile = 'random' | 'tight' | 'standard' | 'aggressive';
+export type OpponentMode = 'random' | 'profile' | 'wide' | 'narrow' | 'exact';
+export type CardSuit = 's' | 'h' | 'd' | 'c';
+
+export interface WideRangeSpec {
+  /** Inclusive hand-class endpoints, such as AA and 27o. */
+  from: string;
+  to: string;
+  /** Filter generated combinations by suit relationship. */
+  suitMode?: 'any' | 'suited' | 'offsuit';
+  /** Optional suit filters for the first and second rank in the class. */
+  firstSuit?: CardSuit | 'random';
+  secondSuit?: CardSuit | 'random';
+}
+
+export interface NarrowCardSpec {
+  /** Concrete ranks, for example ['A', 'K', 'Q']. */
+  ranks: string[];
+  /** Omit for random suit, or provide one or more allowed suits. */
+  suits?: CardSuit[];
+}
+
+export interface NarrowRangeSpec {
+  first: NarrowCardSpec;
+  second: NarrowCardSpec;
+}
+
+export interface OpponentSpec {
+  /** Folded seats consume cards but are excluded from the showdown. */
+  status?: OpponentStatus;
+  /** One known two-card hand. Mutually exclusive with range. */
+  exact?: [Card, Card];
+  /** Common notation such as AA, AKs, AKo, TT+, or 22-99. */
+  range?: string;
+  /** A preset image. When combined with range, the two ranges are intersected. */
+  profile?: OpponentProfile;
+  /** Advanced table mode. The shape of the selected mode is supplied below. */
+  mode?: OpponentMode;
+  wide?: WideRangeSpec;
+  narrow?: NarrowRangeSpec;
 }
 
 export type Method = 'exact' | 'monte-carlo';

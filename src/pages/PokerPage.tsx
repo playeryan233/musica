@@ -30,7 +30,7 @@ const SUITS = [
   { id: 'd', name: '方块', Icon: Diamond },
 ] as const;
 const RANKS = [...'AKQJT98765432'];
-const STAGES = ['翻牌前', '已知 1 张', '已知 2 张', '翻牌', '转牌', '河牌'];
+const STAGES = ['翻牌前', '', '', '翻牌', '转牌', '河牌'];
 const EMPTY_SLOTS: (Card | null)[] = Array(7).fill(null);
 const formatRank = (rank: string) => (rank === 'T' ? '10' : rank);
 const slotName = (index: number) => (index < 2 ? `手牌 ${index + 1}` : `公共牌 ${index - 1}`);
@@ -91,6 +91,7 @@ function Slots({
       <button
         key={index}
         className="poker-slot"
+        disabled={!card && index >= 2 && index - 2 !== known}
         data-suit={suit?.id}
         aria-label={`${slotName(index)}，${suit ? `${suit.name}${rank}，点击移除` : '未选择'}`}
         aria-pressed={active === index}
@@ -109,6 +110,7 @@ function Slots({
   }
 
   const known = cards.slice(2).filter(Boolean).length;
+  const stage = STAGES[known] || '请选择完整翻牌';
   return (
     <div className="poker-slots">
       <div>
@@ -116,7 +118,7 @@ function Slots({
         <div>{cards.slice(0, 2).map(renderSlot)}</div>
       </div>
       <div>
-        <h2>公共牌 <span>{STAGES[known]}</span></h2>
+        <h2>公共牌 <span>{stage}</span></h2>
         <div>{cards.slice(2).map((card, i) => renderSlot(card, i + 2))}</div>
       </div>
     </div>
@@ -197,7 +199,7 @@ function EmptyAnalysis({ ready }: { ready: boolean }) {
         </g>
       </svg>
       <strong>{ready ? '手牌已就绪' : '请选择两张手牌'}</strong>
-      <p>可添加 0 至 5 张公共牌</p>
+      <p>公共牌按翻牌、转牌、河牌填写，可输入 0、3、4 或 5 张</p>
     </div>
   );
 }
@@ -233,8 +235,13 @@ export function PokerPage() {
   const { state, clear, calculate } = useCalculator();
   const hero = cards.slice(0, 2).filter((card): card is Card => !!card);
   const board = cards.slice(2).filter((card): card is Card => !!card);
-  const ready = hero.length === 2;
+  const ready = hero.length === 2 && [0, 3, 4, 5].includes(board.length);
+  const maxPlayers = Math.max(2, 1 + Math.floor((52 - hero.length - board.length) / 2));
   const busy = state?.type === 'starting' || state?.type === 'progress';
+
+  useEffect(() => {
+    setPlayers((current) => Math.min(current, maxPlayers));
+  }, [maxPlayers]);
 
   useEffect(() => {
     if (state?.type === 'result' || state?.type === 'error') {
@@ -253,7 +260,24 @@ export function PokerPage() {
   function selectSlot(index: number) {
     if (cards[index]) {
       clear();
-      setCards(cards.map((card, i) => (i === index ? null : card)));
+      if (index >= 2) {
+        const currentBoard = cards.slice(2).filter((card): card is Card => !!card);
+        // A flop is one atomic stage. Removing one of its three cards clears
+        // the stage instead of leaving an invalid one- or two-card board.
+        const removeBoardIndex = index - 2;
+        // The three flop cards form one stage. Removing any of them also
+        // removes later streets so a turn card cannot become part of a new
+        // flop by shifting left.
+        const nextBoard = currentBoard.length <= 3 || removeBoardIndex < 3
+          ? []
+          : currentBoard.slice(0, removeBoardIndex);
+        setCards([...cards.slice(0, 2), ...nextBoard, ...Array(5 - nextBoard.length).fill(null)]);
+        setActive(2 + nextBoard.length);
+      } else {
+        setCards(cards.map((card, i) => (i === index ? null : card)));
+        setActive(index);
+      }
+      return;
     }
     setActive(index);
   }
@@ -269,12 +293,13 @@ export function PokerPage() {
 
   function changePlayers(delta: number) {
     clear();
-    setPlayers(players + delta);
+    const nextPlayers = players + delta;
+    setPlayers(nextPlayers);
   }
 
   function submit() {
     if (busy) return clear();
-    calculate({ hero, board, players });
+    calculate({ hero, board, players, mode: 'basic' });
   }
 
   return (
@@ -299,10 +324,10 @@ export function PokerPage() {
               <div className="poker-stepper">
                 <button aria-label="减少人数" onClick={() => changePlayers(-1)} disabled={players === 2}><Minus size={16} /></button>
                 <output aria-label="玩家人数">{players}</output>
-                <button aria-label="增加人数" onClick={() => changePlayers(1)} disabled={players === 10}><Plus size={16} /></button>
+                <button aria-label="增加人数" onClick={() => changePlayers(1)} disabled={players >= maxPlayers}><Plus size={16} /></button>
               </div>
             </div>
-            <p>人数包含自己，对手手牌随机分配</p>
+            <p>人数包含自己，其余玩家使用随机范围。当前牌面最多支持 {maxPlayers} 人。</p>
             <button className="poker-calculate" disabled={!ready} onClick={submit}>
               {busy ? <><X size={18} />取消计算</> : <><Calculator size={18} />计算胜率</>}
             </button>
