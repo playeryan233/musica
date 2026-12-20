@@ -55,6 +55,45 @@ export function TravelPlacePage() {
             <div><dt><CircleDollarSign size={14} />预算</dt><dd>{BUDGET_LABELS[place.budget]}</dd></div>
           </dl>
           <section><h2>值得去看</h2><ul className="travel-detail-highlights">{place.highlights.map((item) => <li key={item}>{item}</li>)}</ul></section>
+          {place.attractions && place.attractions.length > 0 && (
+            <section className="travel-guide-section">
+              <h2>必打卡景点</h2>
+              <div className="travel-guide-grid">
+                {place.attractions.map((attraction) => (
+                  <article className="travel-guide-card" key={attraction.name}>
+                    <div><strong>{attraction.name}</strong><span>{attraction.category}</span></div>
+                    <p>{attraction.reason}</p>
+                    {attraction.seasonNote && <small>{attraction.seasonNote}</small>}
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+          {place.foods && place.foods.length > 0 && (
+            <section className="travel-guide-section">
+              <h2>当地美食</h2>
+              <div className="travel-guide-grid">
+                {place.foods.map((food) => (
+                  <article className="travel-guide-card" key={food.name}>
+                    <div><strong>{food.name}</strong><span>{food.taste ?? food.representativeFor ?? '地方代表'}</span></div>
+                    {food.area && <p>推荐区域 · {food.area}</p>}
+                    {food.note && <small>{food.note}</small>}
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+          {place.practical && (
+            <section className="travel-guide-section travel-practical-section">
+              <h2>实用说明</h2>
+              <dl className="travel-practical-list">
+                {place.practical.transport && <div><dt>交通</dt><dd>{place.practical.transport}</dd></div>}
+                {place.practical.culturalNotes && <div><dt>文化提示</dt><dd>{place.practical.culturalNotes}</dd></div>}
+                {place.practical.dataLimitations && <div><dt>数据说明</dt><dd>{place.practical.dataLimitations}</dd></div>}
+                {place.practical.confidence && <div><dt>置信度</dt><dd>{place.practical.confidence}</dd></div>}
+              </dl>
+            </section>
+          )}
           <footer className="travel-detail-source">内容来源：{place.source} · 更新于 {place.updatedAt}</footer>
         </article>
       )}

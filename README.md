@@ -43,6 +43,8 @@ npm run dev
 
 当前清单是根据地点筛选阶段资料整理的示例数据。后续扩展时保持 `schemaVersion` 和必需字段不变，只有 `published` 为 `true` 且坐标完整的地点会显示在地球上。
 
+旅行导览运行时读取 [旅行导览数据协议](docs/travel-data-protocol.md) 规定的 `public/travel/index.json`。清单包含地点筛选依据、景点、美食、实用说明和来源信息。替换同一路径的 JSON 文件即可更新数据，前端会在进入首页时读取，并按五分钟周期刷新。
+
 要加入新工具，在 `src/pages/` 实现页面，然后在 [destinations.ts](src/app/destinations.ts) 添加一条记录，填写唯一 ID、名称、经纬度、IANA 时区、配色、图标、路由及懒加载组件。城市列表、地球标记、切换菜单和主路由都会读取这份配置。可选的城市轮廓插图在 [Skyline.tsx](src/features/globe/Skyline.tsx) 中。
 
 地形、灯光和云层都是静态贴图，随站点本地加载。地表和夜灯取自 NASA Earth Observatory 的 [Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/) 与 [Black Marble](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/)。云层与银河来自 [Solar System Scope](https://www.solarsystemscope.com/textures/)，使用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，在浏览器中实时着色。

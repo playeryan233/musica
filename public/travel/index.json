@@ -1,5 +1,11 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "catalogId": "travel-guide",
+  "generatedAt": "2026-12-20T09:27:01Z",
+  "sourceDocument": {
+    "name": "旅游地点输出协议·景点美食版",
+    "checkedAt": "2024"
+  },
   "places": [
     {
       "id": "beijing",
@@ -12,14 +18,143 @@
       "timezone": "Asia/Shanghai",
       "accent": "#ffca7a",
       "summary": "把古都轴线、博物馆和城市夜色放进一趟节奏丰富的城市旅行。",
-      "tags": ["历史", "博物馆", "城市漫游"],
+      "tags": [
+        "历史",
+        "博物馆",
+        "城市漫游"
+      ],
       "bestSeason": "春季、秋季",
-      "recommendedDays": [3, 5],
+      "recommendedDays": [
+        3,
+        5
+      ],
       "budget": "medium",
-      "highlights": ["故宫与中轴线", "长城日出或日落", "胡同、园林和北京风味"],
+      "highlights": [
+        "故宫与中轴线",
+        "长城日出或日落",
+        "胡同、园林和北京风味"
+      ],
       "source": "国内外旅游地点清单（按输出协议）",
       "updatedAt": "2024",
-      "published": true
+      "published": true,
+      "selectionReason": "来自《国内外旅游地点清单（按输出协议·景点美食版）》的首轮地点筛选。",
+      "heatEvidence": [
+        "国内外旅游地点清单（按输出协议）"
+      ],
+      "statisticsYear": 2024,
+      "sourceLinks": [
+        {
+          "name": "北京文旅",
+          "checkedAt": "2024"
+        },
+        {
+          "name": "独立平台核验入口",
+          "checkedAt": "2024"
+        }
+      ],
+      "checkedAt": "2024",
+      "practical": {
+        "bestSeason": "春季、秋季",
+        "dataLimitations": "资料主要依据2024年公开信息，预约、开放时间和安全政策以出发前官方公告为准。",
+        "confidence": "medium"
+      },
+      "attractions": [
+        {
+          "name": "故宫博物院",
+          "category": "明清宫殿与馆藏",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "故宫实名预约。长城春秋舒适，冬季注意风雪。",
+          "sources": [
+            {
+              "name": "北京文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "八达岭长城",
+          "category": "长城代表段",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "故宫实名预约。长城春秋舒适，冬季注意风雪。",
+          "sources": [
+            {
+              "name": "北京文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "天坛",
+          "category": "皇家祭天建筑",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "故宫实名预约。长城春秋舒适，冬季注意风雪。",
+          "sources": [
+            {
+              "name": "北京文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ],
+      "foods": [
+        {
+          "name": "北京烤鸭",
+          "representativeFor": "当地代表性美食",
+          "note": "故宫实名预约。长城春秋舒适，冬季注意风雪。",
+          "sources": [
+            {
+              "name": "北京文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "炸酱面",
+          "representativeFor": "当地代表性美食",
+          "note": "故宫实名预约。长城春秋舒适，冬季注意风雪。",
+          "sources": [
+            {
+              "name": "北京文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "铜锅涮肉",
+          "representativeFor": "当地代表性美食",
+          "note": "故宫实名预约。长城春秋舒适，冬季注意风雪。",
+          "sources": [
+            {
+              "name": "北京文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "harbin",
@@ -32,14 +167,143 @@
       "timezone": "Asia/Shanghai",
       "accent": "#8ddcff",
       "summary": "冰雪、欧陆建筑和热气腾腾的东北美食，适合安排一段有季节记忆的旅程。",
-      "tags": ["冰雪", "建筑", "美食"],
+      "tags": [
+        "冰雪",
+        "建筑",
+        "美食"
+      ],
       "bestSeason": "冬季",
-      "recommendedDays": [3, 4],
+      "recommendedDays": [
+        3,
+        4
+      ],
       "budget": "medium",
-      "highlights": ["冰雪大世界", "中央大街与索菲亚教堂", "松花江沿岸和锅包肉"],
+      "highlights": [
+        "冰雪大世界",
+        "中央大街与索菲亚教堂",
+        "松花江沿岸和锅包肉"
+      ],
       "source": "国内外旅游地点清单（按输出协议）",
       "updatedAt": "2024",
-      "published": true
+      "published": true,
+      "selectionReason": "来自《国内外旅游地点清单（按输出协议·景点美食版）》的首轮地点筛选。",
+      "heatEvidence": [
+        "国内外旅游地点清单（按输出协议）"
+      ],
+      "statisticsYear": 2024,
+      "sourceLinks": [
+        {
+          "name": "黑龙江文旅",
+          "checkedAt": "2024"
+        },
+        {
+          "name": "独立平台核验入口",
+          "checkedAt": "2024"
+        }
+      ],
+      "checkedAt": "2024",
+      "practical": {
+        "bestSeason": "冬季",
+        "dataLimitations": "资料主要依据2024年公开信息，预约、开放时间和安全政策以出发前官方公告为准。",
+        "confidence": "medium"
+      },
+      "attractions": [
+        {
+          "name": "圣索菲亚教堂",
+          "category": "城市地标",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "冰雪大世界冬季预约，低温环境注意保暖防滑。",
+          "sources": [
+            {
+              "name": "黑龙江文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "中央大街",
+          "category": "欧式街区",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "冰雪大世界冬季预约，低温环境注意保暖防滑。",
+          "sources": [
+            {
+              "name": "黑龙江文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "冰雪大世界",
+          "category": "冰雪主题",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "冰雪大世界冬季预约，低温环境注意保暖防滑。",
+          "sources": [
+            {
+              "name": "黑龙江文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ],
+      "foods": [
+        {
+          "name": "哈尔滨红肠",
+          "representativeFor": "当地代表性美食",
+          "note": "冰雪大世界冬季预约，低温环境注意保暖防滑。",
+          "sources": [
+            {
+              "name": "黑龙江文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "列巴",
+          "representativeFor": "当地代表性美食",
+          "note": "冰雪大世界冬季预约，低温环境注意保暖防滑。",
+          "sources": [
+            {
+              "name": "黑龙江文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "锅包肉",
+          "representativeFor": "当地代表性美食",
+          "note": "冰雪大世界冬季预约，低温环境注意保暖防滑。",
+          "sources": [
+            {
+              "name": "黑龙江文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "shanghai",
@@ -52,14 +316,143 @@
       "timezone": "Asia/Shanghai",
       "accent": "#ff9eb5",
       "summary": "沿着黄浦江看城市天际线，也可以在老街、展馆和咖啡馆之间慢慢走。",
-      "tags": ["城市漫游", "夜景", "美食"],
+      "tags": [
+        "城市漫游",
+        "夜景",
+        "美食"
+      ],
       "bestSeason": "春季、秋季",
-      "recommendedDays": [2, 4],
+      "recommendedDays": [
+        2,
+        4
+      ],
       "budget": "medium",
-      "highlights": ["外滩与陆家嘴夜景", "武康路和法租界街区", "博物馆、展览与本帮菜"],
+      "highlights": [
+        "外滩与陆家嘴夜景",
+        "武康路和法租界街区",
+        "博物馆、展览与本帮菜"
+      ],
       "source": "国内外旅游地点清单（按输出协议）",
       "updatedAt": "2024",
-      "published": true
+      "published": true,
+      "selectionReason": "来自《国内外旅游地点清单（按输出协议·景点美食版）》的首轮地点筛选。",
+      "heatEvidence": [
+        "国内外旅游地点清单（按输出协议）"
+      ],
+      "statisticsYear": 2024,
+      "sourceLinks": [
+        {
+          "name": "上海文旅",
+          "checkedAt": "2024"
+        },
+        {
+          "name": "独立平台核验入口",
+          "checkedAt": "2024"
+        }
+      ],
+      "checkedAt": "2024",
+      "practical": {
+        "bestSeason": "春季、秋季",
+        "dataLimitations": "资料主要依据2024年公开信息，预约、开放时间和安全政策以出发前官方公告为准。",
+        "confidence": "medium"
+      },
+      "attractions": [
+        {
+          "name": "外滩",
+          "category": "城市天际线",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "博物馆和热门展览需预约，春秋适合城市步行。",
+          "sources": [
+            {
+              "name": "上海文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "豫园",
+          "category": "古典园林",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "博物馆和热门展览需预约，春秋适合城市步行。",
+          "sources": [
+            {
+              "name": "上海文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "上海博物馆",
+          "category": "综合馆藏",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "博物馆和热门展览需预约，春秋适合城市步行。",
+          "sources": [
+            {
+              "name": "上海文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ],
+      "foods": [
+        {
+          "name": "小笼包",
+          "representativeFor": "当地代表性美食",
+          "note": "博物馆和热门展览需预约，春秋适合城市步行。",
+          "sources": [
+            {
+              "name": "上海文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "生煎馒头",
+          "representativeFor": "当地代表性美食",
+          "note": "博物馆和热门展览需预约，春秋适合城市步行。",
+          "sources": [
+            {
+              "name": "上海文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "蟹粉面",
+          "representativeFor": "当地代表性美食",
+          "note": "博物馆和热门展览需预约，春秋适合城市步行。",
+          "sources": [
+            {
+              "name": "上海文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "xian",
@@ -72,14 +465,143 @@
       "timezone": "Asia/Shanghai",
       "accent": "#f5b66a",
       "summary": "从城墙、古都遗址到夜市小吃，适合用几天时间感受历史与烟火气。",
-      "tags": ["历史", "古迹", "美食"],
+      "tags": [
+        "历史",
+        "古迹",
+        "美食"
+      ],
       "bestSeason": "春季、秋季",
-      "recommendedDays": [3, 4],
+      "recommendedDays": [
+        3,
+        4
+      ],
       "budget": "low",
-      "highlights": ["兵马俑与秦始皇陵", "古城墙骑行", "回民街与陕西面食"],
+      "highlights": [
+        "兵马俑与秦始皇陵",
+        "古城墙骑行",
+        "回民街与陕西面食"
+      ],
       "source": "国内外旅游地点清单（按输出协议）",
       "updatedAt": "2024",
-      "published": true
+      "published": true,
+      "selectionReason": "来自《国内外旅游地点清单（按输出协议·景点美食版）》的首轮地点筛选。",
+      "heatEvidence": [
+        "国内外旅游地点清单（按输出协议）"
+      ],
+      "statisticsYear": 2024,
+      "sourceLinks": [
+        {
+          "name": "陕西文旅",
+          "checkedAt": "2024"
+        },
+        {
+          "name": "独立平台核验入口",
+          "checkedAt": "2024"
+        }
+      ],
+      "checkedAt": "2024",
+      "practical": {
+        "bestSeason": "春季、秋季",
+        "dataLimitations": "资料主要依据2024年公开信息，预约、开放时间和安全政策以出发前官方公告为准。",
+        "confidence": "medium"
+      },
+      "attractions": [
+        {
+          "name": "秦始皇帝陵博物院",
+          "category": "兵马俑",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "兵马俑和陕西历史博物馆需预约，夜游错峰。",
+          "sources": [
+            {
+              "name": "陕西文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "西安城墙",
+          "category": "古城防御",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "兵马俑和陕西历史博物馆需预约，夜游错峰。",
+          "sources": [
+            {
+              "name": "陕西文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "大雁塔—大唐不夜城",
+          "category": "唐文化夜游",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "兵马俑和陕西历史博物馆需预约，夜游错峰。",
+          "sources": [
+            {
+              "name": "陕西文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ],
+      "foods": [
+        {
+          "name": "肉夹馍",
+          "representativeFor": "当地代表性美食",
+          "note": "兵马俑和陕西历史博物馆需预约，夜游错峰。",
+          "sources": [
+            {
+              "name": "陕西文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "羊肉泡馍",
+          "representativeFor": "当地代表性美食",
+          "note": "兵马俑和陕西历史博物馆需预约，夜游错峰。",
+          "sources": [
+            {
+              "name": "陕西文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "凉皮",
+          "representativeFor": "当地代表性美食",
+          "note": "兵马俑和陕西历史博物馆需预约，夜游错峰。",
+          "sources": [
+            {
+              "name": "陕西文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "chengdu",
@@ -92,14 +614,143 @@
       "timezone": "Asia/Shanghai",
       "accent": "#9de3aa",
       "summary": "把熊猫、川味和慢节奏街区放在同一张旅行清单里，适合边吃边逛。",
-      "tags": ["美食", "亲子", "自然"],
+      "tags": [
+        "美食",
+        "亲子",
+        "自然"
+      ],
       "bestSeason": "春季、秋季",
-      "recommendedDays": [3, 5],
+      "recommendedDays": [
+        3,
+        5
+      ],
       "budget": "low",
-      "highlights": ["大熊猫繁育研究基地", "宽窄巷子与人民公园", "火锅、串串和川菜"],
+      "highlights": [
+        "大熊猫繁育研究基地",
+        "宽窄巷子与人民公园",
+        "火锅、串串和川菜"
+      ],
       "source": "国内外旅游地点清单（按输出协议）",
       "updatedAt": "2024",
-      "published": true
+      "published": true,
+      "selectionReason": "来自《国内外旅游地点清单（按输出协议·景点美食版）》的首轮地点筛选。",
+      "heatEvidence": [
+        "国内外旅游地点清单（按输出协议）"
+      ],
+      "statisticsYear": 2024,
+      "sourceLinks": [
+        {
+          "name": "四川文旅",
+          "checkedAt": "2024"
+        },
+        {
+          "name": "独立平台核验入口",
+          "checkedAt": "2024"
+        }
+      ],
+      "checkedAt": "2024",
+      "practical": {
+        "bestSeason": "春季、秋季",
+        "dataLimitations": "资料主要依据2024年公开信息，预约、开放时间和安全政策以出发前官方公告为准。",
+        "confidence": "medium"
+      },
+      "attractions": [
+        {
+          "name": "大熊猫繁育研究基地",
+          "category": "熊猫科普",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "熊猫基地实名预约，青城山雨季防滑。",
+          "sources": [
+            {
+              "name": "四川文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "武侯祠—锦里",
+          "category": "三国文化",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "熊猫基地实名预约，青城山雨季防滑。",
+          "sources": [
+            {
+              "name": "四川文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "都江堰—青城山",
+          "category": "水利与道教",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "熊猫基地实名预约，青城山雨季防滑。",
+          "sources": [
+            {
+              "name": "四川文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ],
+      "foods": [
+        {
+          "name": "四川火锅",
+          "representativeFor": "当地代表性美食",
+          "note": "熊猫基地实名预约，青城山雨季防滑。",
+          "sources": [
+            {
+              "name": "四川文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "担担面",
+          "representativeFor": "当地代表性美食",
+          "note": "熊猫基地实名预约，青城山雨季防滑。",
+          "sources": [
+            {
+              "name": "四川文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "钟水饺",
+          "representativeFor": "当地代表性美食",
+          "note": "熊猫基地实名预约，青城山雨季防滑。",
+          "sources": [
+            {
+              "name": "四川文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "sanya",
@@ -112,14 +763,143 @@
       "timezone": "Asia/Shanghai",
       "accent": "#62d9d0",
       "summary": "海岸线、热带植被和轻松的度假节奏，适合安排一段把脚步放慢的旅程。",
-      "tags": ["海边", "度假", "亲子"],
+      "tags": [
+        "海边",
+        "度假",
+        "亲子"
+      ],
       "bestSeason": "冬季、春季",
-      "recommendedDays": [3, 5],
+      "recommendedDays": [
+        3,
+        5
+      ],
       "budget": "high",
-      "highlights": ["亚龙湾和海棠湾", "蜈支洲岛水上活动", "热带雨林和海鲜市场"],
+      "highlights": [
+        "亚龙湾和海棠湾",
+        "蜈支洲岛水上活动",
+        "热带雨林和海鲜市场"
+      ],
       "source": "国内外旅游地点清单（按输出协议）",
       "updatedAt": "2024",
-      "published": true
+      "published": true,
+      "selectionReason": "来自《国内外旅游地点清单（按输出协议·景点美食版）》的首轮地点筛选。",
+      "heatEvidence": [
+        "国内外旅游地点清单（按输出协议）"
+      ],
+      "statisticsYear": 2024,
+      "sourceLinks": [
+        {
+          "name": "海南文旅",
+          "checkedAt": "2024"
+        },
+        {
+          "name": "独立平台核验入口",
+          "checkedAt": "2024"
+        }
+      ],
+      "checkedAt": "2024",
+      "practical": {
+        "bestSeason": "冬季、春季",
+        "dataLimitations": "资料主要依据2024年公开信息，预约、开放时间和安全政策以出发前官方公告为准。",
+        "confidence": "medium"
+      },
+      "attractions": [
+        {
+          "name": "亚龙湾",
+          "category": "滨海度假",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "船班受天气影响，海岛景区建议预约。",
+          "sources": [
+            {
+              "name": "海南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "蜈支洲岛",
+          "category": "海岛活动",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "船班受天气影响，海岛景区建议预约。",
+          "sources": [
+            {
+              "name": "海南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "南山文化旅游区",
+          "category": "海洋与佛教文化",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "船班受天气影响，海岛景区建议预约。",
+          "sources": [
+            {
+              "name": "海南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ],
+      "foods": [
+        {
+          "name": "海南鸡饭",
+          "representativeFor": "当地代表性美食",
+          "note": "船班受天气影响，海岛景区建议预约。",
+          "sources": [
+            {
+              "name": "海南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "海南四角豆",
+          "representativeFor": "当地代表性美食",
+          "note": "船班受天气影响，海岛景区建议预约。",
+          "sources": [
+            {
+              "name": "海南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "三亚海鲜",
+          "representativeFor": "当地代表性美食",
+          "note": "船班受天气影响，海岛景区建议预约。",
+          "sources": [
+            {
+              "name": "海南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "lijiang",
@@ -132,14 +912,143 @@
       "timezone": "Asia/Shanghai",
       "accent": "#c4a7ff",
       "summary": "古城、雪山和高原湖泊组成一条适合慢游的路线，适合把自然放在行程中心。",
-      "tags": ["自然", "古城", "慢旅行"],
+      "tags": [
+        "自然",
+        "古城",
+        "慢旅行"
+      ],
       "bestSeason": "春季、秋季",
-      "recommendedDays": [3, 5],
+      "recommendedDays": [
+        3,
+        5
+      ],
       "budget": "medium",
-      "highlights": ["丽江古城夜色", "玉龙雪山", "束河古镇与泸沽湖方向"],
+      "highlights": [
+        "丽江古城夜色",
+        "玉龙雪山",
+        "束河古镇与泸沽湖方向"
+      ],
       "source": "国内外旅游地点清单（按输出协议）",
       "updatedAt": "2024",
-      "published": true
+      "published": true,
+      "selectionReason": "来自《国内外旅游地点清单（按输出协议·景点美食版）》的首轮地点筛选。",
+      "heatEvidence": [
+        "国内外旅游地点清单（按输出协议）"
+      ],
+      "statisticsYear": 2024,
+      "sourceLinks": [
+        {
+          "name": "云南文旅",
+          "checkedAt": "2024"
+        },
+        {
+          "name": "独立平台核验入口",
+          "checkedAt": "2024"
+        }
+      ],
+      "checkedAt": "2024",
+      "practical": {
+        "bestSeason": "春季、秋季",
+        "dataLimitations": "资料主要依据2024年公开信息，预约、开放时间和安全政策以出发前官方公告为准。",
+        "confidence": "medium"
+      },
+      "attractions": [
+        {
+          "name": "丽江古城",
+          "category": "世界遗产",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "玉龙雪山索道票需提前预约，高海拔注意保暖。",
+          "sources": [
+            {
+              "name": "云南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "玉龙雪山—蓝月谷",
+          "category": "雪山景观",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "玉龙雪山索道票需提前预约，高海拔注意保暖。",
+          "sources": [
+            {
+              "name": "云南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "束河古镇",
+          "category": "纳西古镇",
+          "reason": "作为该地点首轮推荐的代表性景点，依据输出文档进行整理。",
+          "seasonNote": "玉龙雪山索道票需提前预约，高海拔注意保暖。",
+          "sources": [
+            {
+              "name": "云南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ],
+      "foods": [
+        {
+          "name": "丽江粑粑",
+          "representativeFor": "当地代表性美食",
+          "note": "玉龙雪山索道票需提前预约，高海拔注意保暖。",
+          "sources": [
+            {
+              "name": "云南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "纳西火锅",
+          "representativeFor": "当地代表性美食",
+          "note": "玉龙雪山索道票需提前预约，高海拔注意保暖。",
+          "sources": [
+            {
+              "name": "云南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        },
+        {
+          "name": "鸡豆凉粉",
+          "representativeFor": "当地代表性美食",
+          "note": "玉龙雪山索道票需提前预约，高海拔注意保暖。",
+          "sources": [
+            {
+              "name": "云南文旅",
+              "checkedAt": "2024"
+            },
+            {
+              "name": "独立平台核验入口",
+              "checkedAt": "2024"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "tokyo",
@@ -152,14 +1061,42 @@
       "timezone": "Asia/Tokyo",
       "accent": "#ff8fb1",
       "summary": "一座可以反复探索的城市，把传统街区、当代设计和街头美食放在同一条线路上。",
-      "tags": ["城市漫游", "美食", "文化"],
+      "tags": [
+        "城市漫游",
+        "美食",
+        "文化"
+      ],
       "bestSeason": "春季、秋季",
-      "recommendedDays": [4, 6],
+      "recommendedDays": [
+        4,
+        6
+      ],
       "budget": "high",
-      "highlights": ["浅草与上野", "涩谷、新宿夜景", "拉面、寿司和便利店文化"],
+      "highlights": [
+        "浅草与上野",
+        "涩谷、新宿夜景",
+        "拉面、寿司和便利店文化"
+      ],
       "source": "国内外旅游地点清单（按输出协议）",
       "updatedAt": "2024",
-      "published": true
+      "published": true,
+      "selectionReason": "来自《国内外旅游地点清单（按输出协议·景点美食版）》的首轮地点筛选。",
+      "heatEvidence": [
+        "国内外旅游地点清单（按输出协议）"
+      ],
+      "statisticsYear": 2024,
+      "sourceLinks": [
+        {
+          "name": "国内外旅游地点清单（按输出协议）",
+          "checkedAt": "2024"
+        }
+      ],
+      "checkedAt": "2024",
+      "practical": {
+        "bestSeason": "春季、秋季",
+        "dataLimitations": "资料主要依据2024年公开信息，预约、开放时间和安全政策以出发前官方公告为准。",
+        "confidence": "medium"
+      }
     },
     {
       "id": "new-york",
@@ -172,14 +1109,42 @@
       "timezone": "America/New_York",
       "accent": "#f2a6ff",
       "summary": "博物馆、街区、公园和音乐现场组成一座适合反复探索的城市。",
-      "tags": ["城市漫游", "博物馆", "夜生活"],
+      "tags": [
+        "城市漫游",
+        "博物馆",
+        "夜生活"
+      ],
       "bestSeason": "春季、秋季",
-      "recommendedDays": [4, 6],
+      "recommendedDays": [
+        4,
+        6
+      ],
       "budget": "high",
-      "highlights": ["中央公园与大都会博物馆", "布鲁克林大桥和曼哈顿夜景", "百老汇与多元街区"],
+      "highlights": [
+        "中央公园与大都会博物馆",
+        "布鲁克林大桥和曼哈顿夜景",
+        "百老汇与多元街区"
+      ],
       "source": "国内外旅游地点清单（按输出协议）",
       "updatedAt": "2024",
-      "published": true
+      "published": true,
+      "selectionReason": "来自《国内外旅游地点清单（按输出协议·景点美食版）》的首轮地点筛选。",
+      "heatEvidence": [
+        "国内外旅游地点清单（按输出协议）"
+      ],
+      "statisticsYear": 2024,
+      "sourceLinks": [
+        {
+          "name": "国内外旅游地点清单（按输出协议）",
+          "checkedAt": "2024"
+        }
+      ],
+      "checkedAt": "2024",
+      "practical": {
+        "bestSeason": "春季、秋季",
+        "dataLimitations": "资料主要依据2024年公开信息，预约、开放时间和安全政策以出发前官方公告为准。",
+        "confidence": "medium"
+      }
     },
     {
       "id": "rome",
@@ -192,14 +1157,42 @@
       "timezone": "Europe/Rome",
       "accent": "#ffcf8b",
       "summary": "古代遗迹、广场喷泉和意大利餐桌交错在城市步行路线中。",
-      "tags": ["历史", "建筑", "美食"],
+      "tags": [
+        "历史",
+        "建筑",
+        "美食"
+      ],
       "bestSeason": "春季、秋季",
-      "recommendedDays": [3, 5],
+      "recommendedDays": [
+        3,
+        5
+      ],
       "budget": "high",
-      "highlights": ["斗兽场与古罗马广场", "梵蒂冈博物馆", "特莱维喷泉和街角餐馆"],
+      "highlights": [
+        "斗兽场与古罗马广场",
+        "梵蒂冈博物馆",
+        "特莱维喷泉和街角餐馆"
+      ],
       "source": "国内外旅游地点清单（按输出协议）",
       "updatedAt": "2024",
-      "published": true
+      "published": true,
+      "selectionReason": "来自《国内外旅游地点清单（按输出协议·景点美食版）》的首轮地点筛选。",
+      "heatEvidence": [
+        "国内外旅游地点清单（按输出协议）"
+      ],
+      "statisticsYear": 2024,
+      "sourceLinks": [
+        {
+          "name": "国内外旅游地点清单（按输出协议）",
+          "checkedAt": "2024"
+        }
+      ],
+      "checkedAt": "2024",
+      "practical": {
+        "bestSeason": "春季、秋季",
+        "dataLimitations": "资料主要依据2024年公开信息，预约、开放时间和安全政策以出发前官方公告为准。",
+        "confidence": "medium"
+      }
     }
   ]
 }

@@ -33,6 +33,7 @@
 .travel-detail-link:hover { background: #ffd28b22; }
 .travel-city-list-head { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; padding-top: 15px; border-top: 1px solid #ffffff17; }
 .travel-city-list-head h3 { margin: 0; }
+.travel-data-updated { display: block; margin-top: 3px; color: #7188a6; font-size: 9px; }
 .travel-city-list-head button { display: inline-flex; align-items: center; gap: 2px; width: auto; height: auto; color: #8da3bf; font-size: 10px; }
 .travel-city-list { display: grid; gap: 6px; margin-top: 8px; }
 .travel-city-item { display: flex !important; align-items: center; gap: 9px; width: 100% !important; height: auto !important; min-height: 46px; padding: 7px 8px !important; border: 1px solid transparent !important; border-radius: 10px !important; text-align: left; background: #ffffff06 !important; }
@@ -64,6 +65,18 @@
 .travel-detail-content h2 { color: #fff; font-size: 21px; }
 .travel-detail-highlights { gap: 13px; }
 .travel-detail-highlights li { color: #c0d0e3; font-size: 15px; }
+.travel-guide-section { margin-top: 42px; }
+.travel-guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.travel-guide-card { min-width: 0; padding: 15px; border: 1px solid #ffffff17; border-radius: 13px; background: #ffffff07; }
+.travel-guide-card > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.travel-guide-card strong { color: #f5f8ff; font-size: 14px; }
+.travel-guide-card span { flex: 0 0 auto; color: #ffd28b; font-size: 10px; }
+.travel-guide-card p { margin: 9px 0 0; color: #c0d0e3; font-size: 12px; line-height: 1.6; }
+.travel-guide-card small { display: block; margin-top: 9px; color: #8197b4; font-size: 11px; line-height: 1.55; }
+.travel-practical-list { display: grid; gap: 10px; margin: 0; }
+.travel-practical-list div { display: grid; grid-template-columns: 70px 1fr; gap: 14px; padding: 11px 0; border-bottom: 1px solid #ffffff12; }
+.travel-practical-list dt { color: #8da3bf; font-size: 12px; }
+.travel-practical-list dd { margin: 0; color: #c0d0e3; font-size: 12px; line-height: 1.6; }
 .travel-detail-source { margin-top: 42px; color: #7188a6; font-size: 11px; }
 .travel-detail-status { width: min(760px, 100%); margin: 20vh auto; color: #b7c9df; text-align: center; }
 .travel-detail-status a { color: #ffd28b; }
@@ -76,4 +89,5 @@
   .travel-detail-content { margin-top: 17vh; }
   .travel-detail-content h1 { font-size: 54px; }
   .travel-detail-summary { font-size: 16px; }
+  .travel-guide-grid { grid-template-columns: 1fr; }
 }
